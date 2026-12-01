@@ -26,7 +26,8 @@ async def main():
     print('pts:', await pg.text_content('#pts'), '|', await pg.text_content('.it small'))
     await pg.screenshot(path=OUT('1.png'))
     await pg.click('#runAll'); await pg.wait_for_function("[...document.querySelectorAll('.it small')].every(s=>s.textContent.startsWith('완료'))", timeout=120000)
-    for sel, nm in [('#sSvg', 'a.svg'), ('#sZip', 'a.zip')]:
+    await pg.click('#fmt [data-f=fPng]')   # SVG 만 → [저장] = 파일 1개
+    for sel, nm in [('#sOne', 'a.svg'), ('#sAll', 'a.zip')]:
       async with pg.expect_download() as d: await pg.click(sel)
       dl = await d.value; await dl.save_as(OUT(nm)); print('dl', dl.suggested_filename, os.path.getsize(OUT(nm)))
     print('errors:', logs[:3])

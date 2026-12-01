@@ -132,7 +132,8 @@ body{grid-template-rows:minmax(0,1fr)}
 #side .res .big{margin-top:0}#side .res .stat{margin-bottom:12px}
 #side .res .btns{margin-bottom:0}
 .nm{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;font-size:12px;margin-bottom:4px}.nm label{color:#cfcfcf;text-align:right}
-.ex{font-size:11px;color:var(--sub);margin:0 0 10px 70px;word-break:break-all}.ex b{color:#fff;font-weight:600}
+.ex{font-size:11px;color:var(--sub);margin:0 0 10px;word-break:break-all;cursor:pointer;line-height:1.5}.ex b{color:#fff;font-weight:600}.ex:hover{color:#cfcfcf}
+#fmt{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px}#fmt button{height:28px;font-size:12px}
 #clear{height:24px;font-size:11px;padding:0 8px;font-weight:400}
 #pvBox,#bgBox{position:absolute;bottom:10px;background:rgba(35,35,35,.92);border:1px solid #444;padding:6px 8px;z-index:2;font-size:11px;color:var(--sub)}
 #pvBox{left:10px;width:250px;padding:6px 8px 2px}#pvBox .r{grid-template-columns:52px minmax(0,1fr) 40px;margin-bottom:2px;min-height:24px}#pvBox .r label{font-size:11px}
@@ -193,7 +194,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     </div>
   </aside>
   <section id="mid">
-    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.8.5</span></div>
+    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.0</span></div>
     <div id="stage">
       <canvas id="cv"></canvas>
       <div id="empty">사진을 끌어다 놓기</div>
@@ -241,12 +242,11 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
       <div class="big" id="pts">–<small>점</small></div>
       <div class="stat"><div><b id="stPaths">–</b><span>패스</span></div><div><b id="stTol">–</b><span>오차</span></div><div><b id="stSize">–</b><span>원본</span></div><div><b id="stMs">–</b><span>계산</span></div></div>
       <div class="h2">저장</div>
-      <div class="nm"><label for="k_suffix">파일명 뒤</label><input id="k_suffix" type="text" maxlength="40" title="원래 파일 이름 뒤에 붙일 단어"></div>
-      <div class="ex" id="nmEx"></div>
+      <div id="fmt"><button class="b" data-f="fSvg" title="벡터 SVG">SVG</button><button class="b" data-f="fPng" title="배경을 지운 투명 PNG">PNG</button><button class="b" data-f="fMask" title="흑백 마스크 PNG">마스크</button></div>
+      <div class="ex" id="nmEx" title="파일 이름 · 저장 방식 = 설정 › 출력 › 저장 (누르면 이동)"></div>
       <div class="btns">
-        <button id="sSvg" class="b red full" disabled title="선택한 사진의 벡터 SVG 저장">SVG 저장</button>
-        <button id="sPng" class="b" disabled title="배경을 지운 PNG">투명 PNG</button><button id="sMask" class="b" disabled title="흑백 마스크 PNG">마스크 PNG</button>
-        <button id="sZip" class="b full" disabled title="처리된 모든 사진의 SVG·PNG·마스크를 ZIP 하나로">전체 ZIP</button>
+        <button id="sOne" class="b red" disabled title="선택한 사진을 고른 형식으로 저장">저장</button>
+        <button id="sAll" class="b" disabled title="처리된 모든 사진을 고른 형식으로 저장 (ZIP 하나 또는 폴더)">전체 저장</button>
       </div>
     </div>
   </aside>
@@ -666,6 +666,14 @@ const GROUPS = [
     { k: 'pngScale', l: '크기', t: 'select', d: '1', o: [['1', '원본 100%'], ['0.5', '50%'], ['0.25', '25%']] },
     { k: 'maskInv', l: '', t: 'check', d: false, c: '마스크 반전', tip: '인물 검정, 배경 흰색' },
   ]],
+  ['저장', [
+    { k: 'prefix', l: '앞 단어', t: 'text', d: '', tip: '원래 파일 이름 앞에 붙일 단어 (비우면 없음)' },
+    { k: 'suffix', l: '뒤 단어', t: 'text', d: '_vm', tip: '원래 파일 이름 뒤에 붙일 단어' },
+    { k: 'seq', l: '순번', t: 'select', d: '0', o: [['0', '없음'], ['1', '_1, _2'], ['2', '_01, _02'], ['3', '_001, _002']], tip: '작업 파일 목록 순서대로 번호를 뒤 단어 다음에 붙임' },
+    { k: 'saveTo', l: '저장 방식', t: 'select', d: 'zip', o: [['zip', '내려받기 (전체 = ZIP)'], ['dir', '폴더에 바로']], tip: '내려받기 = 한 장은 파일로, 전체는 ZIP 하나로 · 폴더에 바로 = 처음 한 번 고른 폴더에 바로 씀 (크롬·엣지, 같은 이름은 덮어씀)' },
+    { k: 'subdir', l: '', t: 'check', d: false, c: '형식별 하위 폴더', tip: 'svg/ · png/ · mask/ 폴더로 나눠 저장 (ZIP·폴더 모두)' },
+    { k: 'autoSave', l: '', t: 'check', d: false, c: '전체 처리 후 바로 저장', tip: '[전체 처리]가 끝나면 고른 형식을 위 방식대로 저장' },
+  ]],
   ['미리보기', [
     { k: 'lineColor', l: '선 색', t: 'color', d: '#ff3b30' },
     { k: 'lineW', l: '선 굵기', t: 'range', min: 1, max: 5, s: .5, d: 1.5, f: 1, u: 'px' },
@@ -674,7 +682,10 @@ const GROUPS = [
 ];
 const SPEC = {}; GROUPS.forEach(([, a]) => a.forEach(s => SPEC[s.k] = s));
 const DEF = Object.fromEntries(Object.values(SPEC).map(s => [s.k, s.d]));
-DEF.suffix = '_vm';   // 저장 파일 이름 뒤에 붙일 단어 (저장 칸에서 입력)
+Object.assign(DEF, { fSvg: true, fPng: true, fMask: false });   // 저장 형식 (저장 칸 버튼)
+// 저장 설정은 프리셋과 따로: 프리셋을 바꿔도 그대로, 바꿔도 프리셋 '*' 안 붙음
+const SAVE_KEYS = ['prefix', 'suffix', 'seq', 'saveTo', 'subdir', 'autoSave', 'fSvg', 'fPng', 'fMask'];
+const keepSave = () => Object.fromEntries(SAVE_KEYS.map(k => [k, S[k]]));
 const BASE = { thr: .25, offset: 0, feather: 0, smooth: 0, simplify: 1, corner: 0, curve: 'bezier', speck: 20, hole: 0, holeAll: false, people: '0' };
 Object.assign(DEF, BASE);   // 기본 = 사용자 실사진 값(v0.2.1 '단순 실루엣') + 허용 오차 1px
 const BUILTIN = [
@@ -719,7 +730,7 @@ function flash(t) { busy(t); clearTimeout(ft); ft = setTimeout(() => { if ($('bu
 
 /* ================= 설정 화면 ================= */
 const fmt = (s, v) => s.t !== 'range' ? '' : (s.z && +v === 0) ? s.z : (+v).toFixed(s.f || 0) + (s.u || '');
-const SEC = { preset: ['프리셋 · 엔진', []], edge: ['경계', ['경계']], curve: ['곡선', ['곡선']], brush: ['부분 브러시', ['부분 브러시']], clean: ['정리', ['정리']], out: ['출력', ['SVG 출력', 'PNG 출력']] };
+const SEC = { preset: ['프리셋 · 엔진', []], edge: ['경계', ['경계']], curve: ['곡선', ['곡선']], brush: ['부분 브러시', ['부분 브러시']], clean: ['정리', ['정리']], out: ['출력', ['SVG 출력', 'PNG 출력', '저장']] };
 function buildGroups() {
   const row = s => {
     const id = 'k_' + s.k;
@@ -738,17 +749,22 @@ function buildGroups() {
   $('pvBox').innerHTML = GROUPS.filter(([g]) => g === '미리보기').map(([g, a]) => a.map(row).join('')).join('');
   Object.values(SPEC).forEach(s => {
     const el = $('k_' + s.k);
-    el.addEventListener('input', () => { snap(); S[s.k] = s.t === 'range' ? +el.value : s.t === 'check' ? el.checked : el.value; changed(s.k); });
+    el.addEventListener('input', () => { snap(); S[s.k] = s.t === 'range' ? +el.value : s.t === 'check' ? el.checked : s.t === 'text' ? el.value.replace(/[\\/:*?"<>|]/g, '') : el.value; changed(s.k); });
   });
   // 라벨 두 번 클릭 = 기본값
   document.querySelectorAll('label[data-k]').forEach(l => { l.title = '두 번 클릭: 기본값'; l.ondblclick = () => { snap(); S[l.dataset.k] = DEF[l.dataset.k]; syncUI(); changed(l.dataset.k); }; });
 }
-function nameEx() {
-  const n = cur ? cur.it.name.replace(/\.[^.]+$/, '') : '사진이름', w = (S.suffix || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), e = n.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  $('nmEx').innerHTML = `${e}<b>${w}</b>.svg · ${e}<b>${w}</b>.png · ${e}<b>${w}</b>_mask.png`;
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+function nameEx() {   // 저장 칸: 파일 이름 예시 + 저장 방식
+  const it = cur ? cur.it : null, n = it ? it.name.replace(/\.[^.]+$/, '') : '사진이름', ks = fmtKinds();
+  const q = +S.seq ? '_' + String(it ? items.indexOf(it) + 1 : 1).padStart(+S.seq, '0') : '';
+  const stem = `<b>${esc(S.prefix || '')}</b>${esc(n)}<b>${esc(S.suffix || '')}${q}</b>`;
+  const ex = ks.length ? ks.map(k => (S.subdir ? SUB[k] + '/' : '') + stem + EXT[k]).join(' · ') : '<span style="color:#ff7b7b">저장할 형식을 고르세요</span>';
+  const to = S.saveTo === 'dir' ? `폴더 <b>${dirH ? esc(dirH.name) : '(저장할 때 고름)'}</b>` : '내려받기 · 전체 = ZIP';
+  $('nmEx').innerHTML = `${ex}<br>→ ${to}${S.autoSave ? ' · 처리 후 바로 저장' : ''}`;
 }
 function syncUI() {
-  $('k_suffix').value = S.suffix || ''; nameEx();
+  [...$('fmt').children].forEach(b => b.classList.toggle('on', !!S[b.dataset.f])); nameEx();
   Object.values(SPEC).forEach(s => {
     const el = $('k_' + s.k), v = S[s.k];
     if (s.t === 'check') el.checked = !!v; else el.value = v;
@@ -756,11 +772,12 @@ function syncUI() {
   });
   presetLabel();
 }
-const PREVIEW_ONLY = ['lineColor', 'lineW', 'showPts', 'bsize', 'bstr', 'bten'], OUTPUT_ONLY = ['svgMode', 'fillColor', 'strokeColor', 'strokeW', 'cutColor', 'pngScale', 'maskInv', 'suffix', 'feather'];
+const PREVIEW_ONLY = ['lineColor', 'lineW', 'showPts', 'bsize', 'bstr', 'bten'], OUTPUT_ONLY = ['svgMode', 'fillColor', 'strokeColor', 'strokeW', 'cutColor', 'pngScale', 'maskInv', 'feather', ...SAVE_KEYS];
 let tm = 0;
 function changed(k) {
   const s = SPEC[k]; if (s && s.t === 'range') $('v_' + k).textContent = fmt(s, S[k]);
   if (k === 'bg') syncUI();
+  if (SAVE_KEYS.includes(k)) nameEx();
   store.set('vman.last', { name: presetName, v: S, ver: 3 });
   presetLabel();
   if (PREVIEW_ONLY.includes(k)) { draw(); return; }
@@ -771,13 +788,13 @@ function changed(k) {
 /* ================= 프리셋 ================= */
 const allPresets = () => [...BUILTIN, ...userPresets];
 const findPreset = n => allPresets().find(p => p.name === n);
-const same = (a, b) => Object.keys(DEF).every(k => String(a[k]) === String(b[k]));
+const same = (a, b) => Object.keys(DEF).every(k => SAVE_KEYS.includes(k) || String(a[k]) === String(b[k]));
 function presetLabel() {
   const p = findPreset(presetName), dirty = !p || !same(p.v, S);
   $('presetBtn').textContent = `${presetName}${dirty ? ' *' : ''}`;
   drawPList();
 }
-function applyPreset(p) { commitHist(); snap(); S = { ...DEF, ...p.v }; presetName = p.name; syncUI(); store.set('vman.last', { name: presetName, v: S, ver: 3 }); update(); }
+function applyPreset(p) { commitHist(); snap(); S = { ...DEF, ...p.v, ...keepSave() }; presetName = p.name; syncUI(); store.set('vman.last', { name: presetName, v: S, ver: 3 }); update(); }
 function drawPList() {
   $('plist').innerHTML = allPresets().map((p, i) => `<div class="pi${p.name === presetName ? ' cur' : ''}" data-i="${i}"><span></span>${p.builtin ? '<small>기본 제공</small>' : ''}</div>`).join('');
   [...$('plist').querySelectorAll('.pi')].forEach(el => el.firstChild.textContent = allPresets()[+el.dataset.i].name);
@@ -836,7 +853,7 @@ $('presetPane').onclick = async e => {
   } else if (a.dataset.a === 'reset') { applyPreset(BUILTIN[0]); drawPList(); }
   else if (a.dataset.a === 'exp') {
     if (!userPresets.length) { popup('내보낼 사용자 프리셋이 없습니다.', [['ok', '확인']]); return; }
-    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.8.5', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
+    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.0', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
   } else if (a.dataset.a === 'imp') $('fpreset').click();
 };
 function savePresets() { if (!store.set('vman.presets', userPresets)) popup('이 브라우저에 저장하지 못했습니다.\n내보내기로 파일에 백업하세요.', [['ok', '확인']]); }
@@ -1025,7 +1042,14 @@ function buildSVG(r, W, H) {
   if (r.cut) s += `<path id="cutline" fill="none" stroke="${S.cutColor}" stroke-width="1" d="${r.cut}"/>\n`;
   return s + '</svg>\n';
 }
-const fname = (n, kind) => n.replace(/\.[^.]+$/, '') + (S.suffix || '') + { svg: '.svg', png: '.png', mask: '_mask.png' }[kind];
+const EXT = { svg: '.svg', png: '.png', mask: '_mask.png' }, SUB = { svg: 'svg', png: 'png', mask: 'mask' };
+const fmtKinds = () => [['fSvg', 'svg'], ['fPng', 'png'], ['fMask', 'mask']].filter(([k]) => S[k]).map(([, v]) => v);
+function fname(it, kind) {   // 앞 단어 + 원래 이름 + 뒤 단어 + 순번(목록 순서) + 확장자
+  const clean = t => String(t || '').replace(/[\\/:*?"<>|]/g, '');
+  const q = +S.seq ? '_' + String(items.indexOf(it) + 1).padStart(+S.seq, '0') : '';
+  return clean(S.prefix) + it.name.replace(/\.[^.]+$/, '') + clean(S.suffix) + q + EXT[kind];
+}
+const fpath = (it, kind) => (S.subdir ? SUB[kind] + '/' : '') + fname(it, kind);
 async function renderFiles(it, bmp) {
   const W = bmp.width, H = bmp.height, [ww, wh] = workSize(W, H), sc = W / ww;
   const prob = probAt(it.mask, ww, wh), r = Core.vectorize(prob, ww, wh, opts(sc, it));
@@ -1055,7 +1079,7 @@ function drawList() {
   $('fcount').textContent = items.length; crumb();
   [...$('list').children].forEach((el, i) => { el.querySelector('b').textContent = items[i].name; el.querySelector('small').textContent = items[i].st; });
   const has = items.length > 0;
-  $('runAll').disabled = !has; $('clear').disabled = !has; $('sZip').disabled = !items.some(i => i.mask);
+  $('runAll').disabled = !has; $('clear').disabled = !has; $('sAll').disabled = !items.some(i => i.mask);
   $('empty').style.display = has ? 'none' : 'grid';
 }
 function setSt(it, st, cls) { it.st = st; it.cls = cls || ''; drawList(); }
@@ -1074,7 +1098,7 @@ async function doProcess(it) {
 }
 function removeItem(i) {   // 목록에서 빼기(파일은 그대로). 되돌리기 항목 반환
   const it = items[i]; items.splice(i, 1);
-  if (cur && cur.it === it) { cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–'); ['sSvg', 'sPng', 'sMask'].forEach(b => $(b).disabled = true); crumb(); }
+  if (cur && cur.it === it) { cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–'); $('sOne').disabled = true; crumb(); }
   if (sel > i) sel--; else if (sel === i) sel = -1;
   drawList();
   if (sel < 0 && items.length) select(Math.min(i, items.length - 1)); else draw();
@@ -1102,7 +1126,7 @@ function update() {
   if (cur.it.zg) cur.it.zcDirty = true;   // 칠한 색은 전체 오차 대비라 다시 그림
   res.path = new Path2D(res.d); res.cutPath = res.cut ? new Path2D(res.cut) : null; cur.alpha = null;
   showStats(res.nodes.toLocaleString(), res.paths, res.tol.toFixed(1) + 'px' + (S.target && res.tol > S.simplify ? ' 자동' : ''), `${W}×${H}`, (performance.now() - t).toFixed(0) + 'ms');
-  ['sSvg', 'sPng', 'sMask'].forEach(b => $(b).disabled = false);
+  $('sOne').disabled = false; nameEx();
   draw();
 }
 function showStats(n, p, tol, size, ms) {
@@ -1321,31 +1345,66 @@ function save(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-async function saveOne(kind) {
+// 폴더에 바로 저장 (File System Access API · 크롬·엣지 · https 또는 127.0.0.1). 고른 폴더는 이 창을 닫을 때까지 기억
+let dirH = null;
+async function ensureDir(change) {   // 버튼을 누른 순간(사용자 동작) 안에서 불러야 함
+  if (!window.showDirectoryPicker) { await popup('이 브라우저는 "폴더에 바로 저장"을 지원하지 않습니다.\n크롬·엣지에서 열거나 저장 방식을 "내려받기"로 바꾸세요.', [['ok', '확인']]); return null; }
+  if (dirH && !change) {
+    try { let q = await dirH.queryPermission({ mode: 'readwrite' }); if (q !== 'granted') q = await dirH.requestPermission({ mode: 'readwrite' }); if (q === 'granted') return dirH; } catch (e) {}
+  }
+  try { dirH = await window.showDirectoryPicker({ id: 'vman-save', mode: 'readwrite' }); nameEx(); return dirH; }
+  catch (e) { if (e.name !== 'AbortError') popup('폴더를 열지 못했습니다.\n' + (e.message || e), [['ok', '확인']]); return null; }
+}
+async function writeTo(dir, path, blob) {
+  const parts = path.split('/'), name = parts.pop();
+  for (const p of parts) dir = await dir.getDirectoryHandle(p, { create: true });
+  const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  await w.write(blob); await w.close();
+}
+function uniq(used, path) {   // 같은 이름이 겹치면 ' (2)' 붙임 (같은 사진을 두 번 넣은 경우)
+  let p = path, n = 2; const m = path.match(/^(.*?)((?:_mask)?\.[^.\/]+)$/);
+  while (used.has(p)) p = `${m[1]} (${n++})${m[2]}`;
+  used.add(p); return p;
+}
+async function saveFiles(list, dir) {   // list = 사진 목록. dir 있으면 폴더, 없으면 1장 = 파일 내려받기 · 여러 장 = ZIP
+  const ks = fmtKinds(); if (!ks.length) { popup('저장할 형식(SVG · PNG · 마스크)을 하나 이상 고르세요.', [['ok', '확인']]); return; }
+  const zip = !dir && list.length > 1 ? new JSZip() : null, used = new Set(); let n = 0;
+  try {
+    for (let k = 0; k < list.length; k++) {
+      busy(list.length > 1 ? `저장 파일 만드는 중 ${k + 1} / ${list.length}` : '저장 파일 만드는 중…');
+      const it = list[k], bmp = cur && cur.it === it ? cur.bmp : await createImageBitmap(it.file), f = await renderFiles(it, bmp);
+      if (!(cur && cur.bmp === bmp)) bmp.close();
+      for (const kind of ks) {
+        const path = uniq(used, fpath(it, kind));
+        if (dir) await writeTo(dir, path, f[kind]);
+        else if (zip) zip.file(path, f[kind]);
+        else { save(f[kind], path.split('/').pop()); await new Promise(r => setTimeout(r, 150)); }
+        n++;
+      }
+    }
+    if (zip) { busy('ZIP 묶는 중…'); save(await zip.generateAsync({ type: 'blob' }), 'vectorman.zip'); }
+    busy(''); flash(dir ? `${n}개 파일 저장 → ${dir.name}` : zip ? `ZIP 저장 · 파일 ${n}개` : `${n}개 파일 저장`);
+  } catch (e) { busy(''); popup('저장하지 못했습니다.\n' + (e.message || e), [['ok', '확인']]); }
+}
+async function saveOne() {
   if (!cur || !cur.it.mask) return;
-  busy('저장 파일 만드는 중…');
-  try { const f = await renderFiles(cur.it, cur.bmp); save(f[kind], fname(cur.it.name, kind)); }
-  catch (e) { popup('저장하지 못했습니다.\n' + (e.message || e), [['ok', '확인']]); }
-  finally { busy(''); }
+  const dir = S.saveTo === 'dir' ? await ensureDir() : null; if (S.saveTo === 'dir' && !dir) return;
+  await saveFiles([cur.it], dir);
+}
+async function saveAll() {
+  const done = items.filter(i => i.mask); if (!done.length) return;
+  const dir = S.saveTo === 'dir' ? await ensureDir() : null; if (S.saveTo === 'dir' && !dir) return;
+  await saveFiles(done, dir);
 }
 async function runAll() {
   $('runAll').disabled = true;
+  // 처리 후 바로 저장 + 폴더 = 폴더 고르기는 지금(버튼 누른 순간) 해야 함
+  const dir = S.autoSave && S.saveTo === 'dir' ? await ensureDir() : null;
+  if (S.autoSave && S.saveTo === 'dir' && !dir) { $('runAll').disabled = false; return; }
   try { await ensureModel(); } catch (e) { $('runAll').disabled = false; popup(e.message, [['ok', '확인']]); return; }
   for (let i = 0; i < items.length; i++) { if (!items[i].mask) { busy(`처리 중 ${i + 1} / ${items.length}`); try { await process(i); } catch (e) {} } }
   busy(''); drawList(); if (sel >= 0) update();
-}
-async function saveZip() {
-  const zip = new JSZip(), done = items.filter(i => i.mask);
-  try {
-    for (let k = 0; k < done.length; k++) {
-      busy(`ZIP 만드는 중 ${k + 1} / ${done.length}`);
-      const it = done[k], bmp = await createImageBitmap(it.file), f = await renderFiles(it, bmp);
-      bmp.close();
-      zip.file(fname(it.name, 'svg'), f.svg); zip.file(fname(it.name, 'png'), f.png); zip.file(fname(it.name, 'mask'), f.mask);
-    }
-    save(await zip.generateAsync({ type: 'blob' }), 'vectorman.zip');
-  } catch (e) { popup('ZIP을 만들지 못했습니다.\n' + (e.message || e), [['ok', '확인']]); }
-  busy('');
+  if (S.autoSave) { const done = items.filter(i => i.mask); if (done.length) await saveFiles(done, dir); }
 }
 
 /* ================= 이벤트 ================= */
@@ -1367,11 +1426,11 @@ $('runAll').onclick = runAll;
 $('clear').onclick = async () => {
   if (await popup('목록을 비울까요?', [['cancel', '취소'], ['ok', '비우기', 'red']]) !== 'ok') return;
   items.length = 0; sel = -1; if (cur) cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–');
-  ['sSvg', 'sPng', 'sMask'].forEach(b => $(b).disabled = true); drawList(); draw(); crumb();
+  $('sOne').disabled = true; drawList(); draw(); crumb();
 };
-$('sSvg').onclick = () => saveOne('svg'); $('sPng').onclick = () => saveOne('png'); $('sMask').onclick = () => saveOne('mask');
-$('sZip').onclick = saveZip;
-$('k_suffix').addEventListener('input', e => { snap(); S.suffix = e.target.value.replace(/[\\/:*?"<>|]/g, ''); nameEx(); changed('suffix'); });
+$('sOne').onclick = saveOne; $('sAll').onclick = saveAll;
+$('fmt').onclick = e => { const b = e.target.closest('button'); if (!b) return; snap(); S[b.dataset.f] = !S[b.dataset.f]; b.classList.toggle('on', S[b.dataset.f]); changed(b.dataset.f); };
+$('nmEx').onclick = () => { setSec('out'); const g = document.querySelector('#drawer .grp[data-g="저장"]'); if (g) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
 function setView(v) { view = v; [...$('views').querySelectorAll('button')].forEach(x => x.classList.toggle('on', x.dataset.v === v)); draw(); }
 $('views').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
 let altDown = false;

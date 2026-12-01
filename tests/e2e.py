@@ -1,5 +1,5 @@
 """크롬 자동 테스트(가짜 모델). 먼저 tests/setup_vend.sh. 실행: python tests/e2e.py"""
-import asyncio, os, json, pathlib
+import asyncio, os, json, pathlib, zipfile
 from playwright.async_api import async_playwright
 T = pathlib.Path(__file__).parent; V = str(T / '.vend') + '/'; OUT = lambda n: str(T / ('.out_' + n))
 
@@ -51,9 +51,14 @@ async def main():
     await pg.mouse.click(700, 120)
     await pg.click('#runAll'); await pg.wait_for_function("[...document.querySelectorAll('.it small')].every(s=>s.textContent.startsWith('완료'))", timeout=90000)
     await pg.click('#views button[data-v=cut]'); await pg.wait_for_timeout(300); await pg.screenshot(path=OUT('4_cutout.png')); await pg.keyboard.press('2'); await pg.wait_for_timeout(300); await pg.screenshot(path=OUT('6_vmask.png'))
-    for sel, nm in [('#sSvg', 'a.svg'), ('#sPng', 'a.png'), ('#sMask', 'm.png'), ('#sZip', 'a.zip')]:
-      async with pg.expect_download() as d: await pg.click(sel)
-      dl = await d.value; await dl.save_as(OUT(nm)); print('dl', dl.suggested_filename, os.path.getsize(OUT(nm)))
+    # 저장: 형식 버튼(기본 SVG·PNG) → [저장] = 파일 2개, 마스크 켜면 3개, [전체 저장] = ZIP
+    dls = []; pg.on('download', lambda d: dls.append(d))
+    print('fmt on:', await pg.evaluate("[...document.querySelectorAll('#fmt .on')].map(b=>b.textContent)"), '|', await pg.text_content('#nmEx'))
+    await pg.click('#sOne'); await pg.wait_for_timeout(1500); print('dl one:', [d.suggested_filename for d in dls]); dls.clear()
+    await pg.click('#fmt [data-f=fMask]'); await pg.click('#sOne'); await pg.wait_for_timeout(1500); print('dl one +mask:', [d.suggested_filename for d in dls]); dls.clear()
+    async with pg.expect_download() as d: await pg.click('#sAll')
+    dl = await d.value; await dl.save_as(OUT('a.zip')); print('dl', dl.suggested_filename, os.path.getsize(OUT('a.zip')), zipfile.ZipFile(OUT('a.zip')).namelist())
+    await pg.wait_for_timeout(300); dls.clear()
     # 되돌리기: 슬라이더 3번 변경 → Ctrl+Z 3번 → 처음 값, Ctrl+Shift+Z → 다시
     v0 = await pg.input_value('#k_thr')
     for v in ['0.3', '0.4', '0.6']:
@@ -84,7 +89,7 @@ async def main():
     await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(500); a7 = (await pg.text_content('#pts')).split('점')[0]
     print('11 brush:', p0, '| +', a1, '| + 누적', a2, '| 칸', hv, '| Alt', a3, '| −', a4, '| − 누적', a5, '| 전체 지우기', a6, '| Ctrl+Z', a7)
     await pg.keyboard.press('Control+Shift+z'); await pg.wait_for_timeout(300)
-    async with pg.expect_download() as d: await pg.click('#sSvg')
+    async with pg.expect_download() as d: await pg.click('#sOne')
     dl = await d.value; print('12 svg name:', dl.suggested_filename)
     # 목록 삭제: Del → 1개, Ctrl+Z → 2개, 오른쪽 메뉴 삭제
     await pg.click('.it >> nth=1'); await pg.wait_for_timeout(400); await pg.mouse.click(700, 300)
@@ -94,9 +99,27 @@ async def main():
     await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(500)
     print('13 list:', n1, '→ undo', n2, '→ 오른쪽 삭제', n3, '→ undo', await pg.locator('.it').count(), '| 선택', await pg.text_content('.it.sel b'))
     # v0.8: 파일명 뒤 단어 · 배경색 · 설정 아이콘 → 스크롤 강조
-    await pg.fill('#k_suffix', '_test'); await pg.wait_for_timeout(200)
-    async with pg.expect_download() as d: await pg.click('#sPng')
+    await pg.eval_on_selector('#k_suffix', "(e)=>{e.value='_te/st';e.dispatchEvent(new Event('input'))}"); await pg.wait_for_timeout(200)
+    async with pg.expect_download() as d: await pg.click('#sOne')
     print('14 name:', (await d.value).suggested_filename, '|', await pg.text_content('#nmEx'))
+    await pg.wait_for_timeout(1200)
+    # 17 v0.9: 파일명 규칙 · 하위 폴더 · 폴더에 바로 · 처리 후 바로 저장 · 프리셋과 분리
+    setv = lambda k, v: pg.eval_on_selector('#k_' + k, f"(e)=>{{e.value='{v}';e.dispatchEvent(new Event('input'))}}")
+    await setv('prefix', 'P_'); await setv('seq', '3'); await pg.eval_on_selector('#k_subdir', "(e)=>{e.checked=true;e.dispatchEvent(new Event('input'))}")
+    print('17a ex:', await pg.text_content('#nmEx'), '| preset:', await pg.text_content('#presetBtn'))
+    async with pg.expect_download() as d: await pg.click('#sAll')
+    dl = await d.value; await dl.save_as(OUT('b.zip')); print('17b zip:', sorted(zipfile.ZipFile(OUT('b.zip')).namelist()))
+    await pg.evaluate('''window.__w=[];const mk=(pre)=>({name:pre||'출력',async getDirectoryHandle(n){return mk((pre?pre+'/':'')+n)},async getFileHandle(n){const p=(pre?pre+'/':'')+n;return {async createWritable(){return {async write(b){window.__w.push([p,b.size])},async close(){}}}}},async queryPermission(){return 'granted'},async requestPermission(){return 'granted'}});
+      window.showDirectoryPicker=async()=>{const h=mk('');h.name='출력';return h}''')
+    await setv('saveTo', 'dir'); await pg.click('#sAll'); await pg.wait_for_timeout(2500)
+    print('17c dir:', await pg.evaluate('window.__w.map(x=>x[0]+":"+(x[1]>0))'), '|', await pg.text_content('#nmEx'))
+    await setv('saveTo', 'zip'); await pg.eval_on_selector('#k_autoSave', "(e)=>{e.checked=true;e.dispatchEvent(new Event('input'))}")
+    await pg.set_input_files('#fin', [str(T / 'person.jpg')]); await pg.wait_for_timeout(300)
+    async with pg.expect_download(timeout=90000) as d: await pg.click('#runAll')
+    dl = await d.value; await dl.save_as(OUT('c.zip')); print('17d auto:', dl.suggested_filename, len(zipfile.ZipFile(OUT('c.zip')).namelist()), '개')
+    await pg.click('#rail [data-sec=preset]'); await pg.click('#plist .pi >> text=칼선용'); await pg.wait_for_timeout(300)
+    print('17e 프리셋 바꿔도 유지:', await pg.input_value('#k_prefix'), await pg.input_value('#k_seq'), await pg.evaluate("[...document.querySelectorAll('#fmt .on')].map(b=>b.textContent)"), '|', await pg.text_content('#presetBtn'))
+    await pg.mouse.click(700, 120)
     await pg.click('#views [data-v=vmask]'); await pg.click('#bgBox [data-bg="#00b140"]'); await pg.click('#rail [data-sec=brush]'); await pg.wait_for_timeout(900)
     await pg.screenshot(path=OUT('9_bg.png'))
     await pg.click('#views [data-v=line]'); await pg.wait_for_timeout(300)
