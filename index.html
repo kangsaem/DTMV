@@ -133,7 +133,7 @@ body{grid-template-rows:minmax(0,1fr)}
 #side .res .btns{margin-bottom:0}
 .nm{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;font-size:12px;margin-bottom:4px}.nm label{color:#cfcfcf;text-align:right}
 .ex{font-size:11px;color:var(--sub);margin:0 0 10px;word-break:break-all;cursor:pointer;line-height:1.5}.ex b{color:#fff;font-weight:600}.ex:hover{color:#cfcfcf}
-#fmt{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px}#fmt button{height:28px;font-size:12px}
+#fmt{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px;margin-bottom:6px}#fmt button{height:28px;font-size:12px}
 #clear{height:24px;font-size:11px;padding:0 8px;font-weight:400}
 #pvBox,#bgBox{position:absolute;bottom:10px;background:rgba(35,35,35,.92);border:1px solid #444;padding:6px 8px;z-index:2;font-size:11px;color:var(--sub)}
 #pvBox{left:10px;width:250px;padding:6px 8px 2px}#pvBox .r{grid-template-columns:52px minmax(0,1fr) 40px;margin-bottom:2px;min-height:24px}#pvBox .r label{font-size:11px}
@@ -194,7 +194,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     </div>
   </aside>
   <section id="mid">
-    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.0</span></div>
+    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.1</span></div>
     <div id="stage">
       <canvas id="cv"></canvas>
       <div id="empty">사진을 끌어다 놓기</div>
@@ -242,7 +242,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
       <div class="big" id="pts">–<small>점</small></div>
       <div class="stat"><div><b id="stPaths">–</b><span>패스</span></div><div><b id="stTol">–</b><span>오차</span></div><div><b id="stSize">–</b><span>원본</span></div><div><b id="stMs">–</b><span>계산</span></div></div>
       <div class="h2">저장</div>
-      <div id="fmt"><button class="b" data-f="fSvg" title="벡터 SVG">SVG</button><button class="b" data-f="fPng" title="배경을 지운 투명 PNG">PNG</button><button class="b" data-f="fMask" title="흑백 마스크 PNG">마스크</button></div>
+      <div id="fmt"><button class="b" data-f="fSvg" title="벡터 SVG">SVG</button><button class="b" data-f="fPng" title="배경을 지운 투명 PNG">PNG</button><button class="b" data-f="fMask" title="흑백 마스크 PNG">마스크</button><button class="b" data-f="fPsj" title="원본 JPG + 포토샵 패스 (포토샵 패스 패널에서 펜 툴로 바로 수정)">PS패스</button></div>
       <div class="ex" id="nmEx" title="파일 이름 · 저장 방식 = 설정 › 출력 › 저장 (누르면 이동)"></div>
       <div class="btns">
         <button id="sOne" class="b red" disabled title="선택한 사진을 고른 형식으로 저장">저장</button>
@@ -593,7 +593,102 @@ const Core = (() => {
     return r;
   }
 
-  return { blur, label, cleanup, dist, offset, trace, simplify, outline, vectorize, bez };
+  // ===== 포토샵 패스 (Adobe Path resource: 26바이트 레코드, 좌표 = 사진 크기 대비 8.24 고정소수, 세로 먼저) =====
+  // SVG d(M·L·C·Z 절대 좌표, 이 엔진이 만든 것) → 하위 패스 [{start, segs:[{l:[x,y]}|{c:[c1,c2,끝]}]}]
+  function parseD(d) {
+    const t = String(d).match(/[MLCZ]|-?[\d.]+(?:e-?\d+)?/gi) || [], out = []; let i = 0, cur = null;
+    const num = () => +t[i++];
+    while (i < t.length) {
+      const k = t[i++].toUpperCase();
+      if (k === 'M') { cur = { start: [num(), num()], segs: [] }; out.push(cur); }
+      else if (k === 'L') cur.segs.push({ l: [num(), num()] });
+      else if (k === 'C') cur.segs.push({ c: [[num(), num()], [num(), num()], [num(), num()]] });
+      else if (k === 'Z') cur = null;
+    }
+    return out;
+  }
+  function psPathData(d, W, H) {
+    const subs = parseD(d).filter(s => s.segs.length);
+    let n = 0; for (const s of subs) n += 1 + s.segs.length + 1;
+    const buf = new Uint8Array(26 * (2 + n)), dv = new DataView(buf.buffer); let o = 0;
+    const rec = sel => { dv.setUint16(o, sel); o += 26; return o - 24; };
+    const fx = v => Math.max(-0x80000000, Math.min(0x7fffffff, Math.round(v * 16777216)));
+    const pt = (q, p) => { dv.setInt32(q, fx(p[1] / H)); dv.setInt32(q + 4, fx(p[0] / W)); };
+    rec(6); rec(8);                                   // 채우기 규칙 레코드 · 처음 채우기(0 = 빈 상태에서 시작)
+    let used = 2;
+    for (const s of subs) {
+      const segs = s.segs.slice(), end = q => q.l || q.c[2];
+      const last = end(segs[segs.length - 1]);
+      if (Math.hypot(last[0] - s.start[0], last[1] - s.start[1]) > 1e-6) segs.push({ l: s.start });   // 닫는 직선
+      const m = segs.length;
+      dv.setUint16(rec(0), m); used++;                // 닫힌 하위 패스 길이 레코드
+      for (let k = 0; k < m; k++) {
+        const a = end(segs[k]), pin = segs[k].c ? segs[k].c[1] : a, nx = segs[(k + 1) % m], pout = nx.c ? nx.c[0] : a;
+        const v1 = [pin[0] - a[0], pin[1] - a[1]], v2 = [pout[0] - a[0], pout[1] - a[1]], l1 = Math.hypot(...v1), l2 = Math.hypot(...v2);
+        const smooth = l1 > 1e-3 && l2 > 1e-3 && (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2) < -0.996;   // 핸들이 일직선 = 연결 점
+        const q = rec(smooth ? 1 : 2); used++;
+        pt(q, pin); pt(q + 8, a); pt(q + 16, pout);
+      }
+    }
+    return buf.subarray(0, 26 * used);
+  }
+  const ascii = s => Array.from(String(s), c => c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 63).slice(0, 255);
+  function psPascal(name) { const b = ascii(name); return Uint8Array.from([b.length, ...b]); }
+  function psIRB(id, name, data) {               // '8BIM' 이미지 리소스 블록 하나
+    const nm = psPascal(name), np = nm.length + (nm.length & 1), dp = data.length + (data.length & 1);
+    const buf = new Uint8Array(4 + 2 + np + 4 + dp), dv = new DataView(buf.buffer);
+    buf.set([56, 66, 73, 77]); dv.setUint16(4, id); buf.set(nm, 6); dv.setUint32(6 + np, data.length); buf.set(data, 10 + np);
+    return buf;
+  }
+  function jpegSegs(b) {                          // SOI 다음 ~ 첫 비-APP 표시까지 [{m, s(시작), e(끝)}]
+    if (b[0] !== 0xFF || b[1] !== 0xD8) throw new Error('JPEG 파일이 아닙니다');
+    const out = []; let i = 2;
+    while (i + 4 <= b.length && b[i] === 0xFF) {
+      const m = b[i + 1]; if (m === 0xFF) { i++; continue; }
+      if (!((m >= 0xE0 && m <= 0xEF) || m === 0xFE)) break;
+      const e = i + 2 + (b[i + 2] << 8 | b[i + 3]); out.push({ m, s: i, e }); i = e;
+    }
+    return { segs: out, body: i };
+  }
+  function jpegOrientation(b) {                   // EXIF 방향(1 = 그대로)
+    try {
+      for (const g of jpegSegs(b).segs) {
+        if (g.m !== 0xE1 || String.fromCharCode(...b.subarray(g.s + 4, g.s + 10)) !== 'Exif\0\0') continue;
+        const t = g.s + 10, dv = new DataView(b.buffer, b.byteOffset), le = b[t] === 0x49;
+        const u16 = p => dv.getUint16(p, le), ifd = t + dv.getUint32(t + 4, le);
+        for (let k = 0, n = u16(ifd); k < n; k++) { const e = ifd + 2 + k * 12; if (u16(e) === 0x0112) return u16(e + 8); }
+      }
+    } catch (e) {}
+    return 1;
+  }
+  const PS3 = [80, 104, 111, 116, 111, 115, 104, 111, 112, 32, 51, 46, 48, 0];   // 'Photoshop 3.0\0'
+  // JPEG 에 패스 리소스(blocks)를 넣음. 이미지 데이터는 그대로(다시 압축 안 함). 기존 패스(1025·2000~2999)는 바꿔 씀
+  function jpegWithPaths(b, blocks) {
+    const { segs, body } = jpegSegs(b), keep = [];
+    const isPS = g => g.m === 0xED && PS3.every((c, k) => b[g.s + 4 + k] === c);
+    for (const g of segs.filter(isPS)) {          // 기존 Photoshop 리소스 중 패스가 아닌 것만 남김
+      let p = g.s + 4 + PS3.length;
+      while (p + 12 <= g.e && b[p] === 56 && b[p + 1] === 66 && b[p + 2] === 73 && b[p + 3] === 77) {
+        const id = b[p + 4] << 8 | b[p + 5], nl = b[p + 6] + 1, np = nl + (nl & 1), q = p + 6 + np;
+        const sz = (b[q] << 24 | b[q + 1] << 16 | b[q + 2] << 8 | b[q + 3]) >>> 0, e = q + 4 + sz + (sz & 1);
+        if (!(id === 1025 || (id >= 2000 && id <= 2999))) keep.push(b.subarray(p, Math.min(e, g.e)));
+        p = e;
+      }
+    }
+    const all = keep.concat(blocks), len = 2 + PS3.length + all.reduce((a, x) => a + x.length, 0);
+    if (len > 65535) throw new Error('패스 점이 너무 많아 JPEG 한 구역에 넣을 수 없습니다 (허용 오차를 키우거나 목표 점 수를 줄이세요)');
+    const app = new Uint8Array(2 + len); app.set([0xFF, 0xED, len >> 8, len & 255]); app.set(PS3, 4);
+    let p = 4 + PS3.length; for (const x of all) { app.set(x, p); p += x.length; }
+    const rest = segs.filter(g => !isPS(g)), parts = [b.subarray(0, 2)];
+    let at = rest.findIndex(g => g.m > 0xE2 || g.m === 0xFE); if (at < 0) at = rest.length;   // APP0~2(JFIF·EXIF·ICC) 다음에 넣음
+    rest.slice(0, at).forEach(g => parts.push(b.subarray(g.s, g.e))); parts.push(app);
+    rest.slice(at).forEach(g => parts.push(b.subarray(g.s, g.e))); parts.push(b.subarray(body));
+    const out = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let o = 0;
+    for (const x of parts) { out.set(x, o); o += x.length; }
+    return out;
+  }
+
+  return { blur, label, cleanup, dist, offset, trace, simplify, outline, vectorize, bez, parseD, psPathData, psPascal, psIRB, jpegOrientation, jpegWithPaths };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 
@@ -666,12 +761,15 @@ const GROUPS = [
     { k: 'pngScale', l: '크기', t: 'select', d: '1', o: [['1', '원본 100%'], ['0.5', '50%'], ['0.25', '25%']] },
     { k: 'maskInv', l: '', t: 'check', d: false, c: '마스크 반전', tip: '인물 검정, 배경 흰색' },
   ]],
+  ['JPG 패스 출력', [
+    { k: 'psClip', l: '', t: 'check', d: false, c: '클리핑 패스로 지정', tip: '인디자인 등에서 패스 바깥을 투명하게 처리 · 끄면 일반 패스만' },
+  ]],
   ['저장', [
     { k: 'prefix', l: '앞 단어', t: 'text', d: '', tip: '원래 파일 이름 앞에 붙일 단어 (비우면 없음)' },
     { k: 'suffix', l: '뒤 단어', t: 'text', d: '_vm', tip: '원래 파일 이름 뒤에 붙일 단어' },
     { k: 'seq', l: '순번', t: 'select', d: '0', o: [['0', '없음'], ['1', '_1, _2'], ['2', '_01, _02'], ['3', '_001, _002']], tip: '작업 파일 목록 순서대로 번호를 뒤 단어 다음에 붙임' },
     { k: 'saveTo', l: '저장 방식', t: 'select', d: 'zip', o: [['zip', '내려받기 (전체 = ZIP)'], ['dir', '폴더에 바로']], tip: '내려받기 = 한 장은 파일로, 전체는 ZIP 하나로 · 폴더에 바로 = 처음 한 번 고른 폴더에 바로 씀 (크롬·엣지, 같은 이름은 덮어씀)' },
-    { k: 'subdir', l: '', t: 'check', d: false, c: '형식별 하위 폴더', tip: 'svg/ · png/ · mask/ 폴더로 나눠 저장 (ZIP·폴더 모두)' },
+    { k: 'subdir', l: '', t: 'check', d: false, c: '형식별 하위 폴더', tip: 'svg/ · png/ · mask/ · jpg/ 폴더로 나눠 저장 (ZIP·폴더 모두)' },
     { k: 'autoSave', l: '', t: 'check', d: false, c: '전체 처리 후 바로 저장', tip: '[전체 처리]가 끝나면 고른 형식을 위 방식대로 저장' },
   ]],
   ['미리보기', [
@@ -682,9 +780,9 @@ const GROUPS = [
 ];
 const SPEC = {}; GROUPS.forEach(([, a]) => a.forEach(s => SPEC[s.k] = s));
 const DEF = Object.fromEntries(Object.values(SPEC).map(s => [s.k, s.d]));
-Object.assign(DEF, { fSvg: true, fPng: true, fMask: false });   // 저장 형식 (저장 칸 버튼)
+Object.assign(DEF, { fSvg: true, fPng: true, fMask: false, fPsj: false });   // 저장 형식 (저장 칸 버튼)
 // 저장 설정은 프리셋과 따로: 프리셋을 바꿔도 그대로, 바꿔도 프리셋 '*' 안 붙음
-const SAVE_KEYS = ['prefix', 'suffix', 'seq', 'saveTo', 'subdir', 'autoSave', 'fSvg', 'fPng', 'fMask'];
+const SAVE_KEYS = ['prefix', 'suffix', 'seq', 'saveTo', 'subdir', 'autoSave', 'fSvg', 'fPng', 'fMask', 'fPsj'];
 const keepSave = () => Object.fromEntries(SAVE_KEYS.map(k => [k, S[k]]));
 const BASE = { thr: .25, offset: 0, feather: 0, smooth: 0, simplify: 1, corner: 0, curve: 'bezier', speck: 20, hole: 0, holeAll: false, people: '0' };
 Object.assign(DEF, BASE);   // 기본 = 사용자 실사진 값(v0.2.1 '단순 실루엣') + 허용 오차 1px
@@ -730,7 +828,7 @@ function flash(t) { busy(t); clearTimeout(ft); ft = setTimeout(() => { if ($('bu
 
 /* ================= 설정 화면 ================= */
 const fmt = (s, v) => s.t !== 'range' ? '' : (s.z && +v === 0) ? s.z : (+v).toFixed(s.f || 0) + (s.u || '');
-const SEC = { preset: ['프리셋 · 엔진', []], edge: ['경계', ['경계']], curve: ['곡선', ['곡선']], brush: ['부분 브러시', ['부분 브러시']], clean: ['정리', ['정리']], out: ['출력', ['SVG 출력', 'PNG 출력', '저장']] };
+const SEC = { preset: ['프리셋 · 엔진', []], edge: ['경계', ['경계']], curve: ['곡선', ['곡선']], brush: ['부분 브러시', ['부분 브러시']], clean: ['정리', ['정리']], out: ['출력', ['SVG 출력', 'PNG 출력', 'JPG 패스 출력', '저장']] };
 function buildGroups() {
   const row = s => {
     const id = 'k_' + s.k;
@@ -772,7 +870,7 @@ function syncUI() {
   });
   presetLabel();
 }
-const PREVIEW_ONLY = ['lineColor', 'lineW', 'showPts', 'bsize', 'bstr', 'bten'], OUTPUT_ONLY = ['svgMode', 'fillColor', 'strokeColor', 'strokeW', 'cutColor', 'pngScale', 'maskInv', 'feather', ...SAVE_KEYS];
+const PREVIEW_ONLY = ['lineColor', 'lineW', 'showPts', 'bsize', 'bstr', 'bten'], OUTPUT_ONLY = ['svgMode', 'fillColor', 'strokeColor', 'strokeW', 'cutColor', 'pngScale', 'maskInv', 'psClip', 'feather', ...SAVE_KEYS];
 let tm = 0;
 function changed(k) {
   const s = SPEC[k]; if (s && s.t === 'range') $('v_' + k).textContent = fmt(s, S[k]);
@@ -853,7 +951,7 @@ $('presetPane').onclick = async e => {
   } else if (a.dataset.a === 'reset') { applyPreset(BUILTIN[0]); drawPList(); }
   else if (a.dataset.a === 'exp') {
     if (!userPresets.length) { popup('내보낼 사용자 프리셋이 없습니다.', [['ok', '확인']]); return; }
-    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.0', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
+    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.1', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
   } else if (a.dataset.a === 'imp') $('fpreset').click();
 };
 function savePresets() { if (!store.set('vman.presets', userPresets)) popup('이 브라우저에 저장하지 못했습니다.\n내보내기로 파일에 백업하세요.', [['ok', '확인']]); }
@@ -1042,12 +1140,13 @@ function buildSVG(r, W, H) {
   if (r.cut) s += `<path id="cutline" fill="none" stroke="${S.cutColor}" stroke-width="1" d="${r.cut}"/>\n`;
   return s + '</svg>\n';
 }
-const EXT = { svg: '.svg', png: '.png', mask: '_mask.png' }, SUB = { svg: 'svg', png: 'png', mask: 'mask' };
-const fmtKinds = () => [['fSvg', 'svg'], ['fPng', 'png'], ['fMask', 'mask']].filter(([k]) => S[k]).map(([, v]) => v);
+const EXT = { svg: '.svg', png: '.png', mask: '_mask.png', psj: '.jpg' }, SUB = { svg: 'svg', png: 'png', mask: 'mask', psj: 'jpg' };
+const fmtKinds = () => [['fSvg', 'svg'], ['fPng', 'png'], ['fMask', 'mask'], ['fPsj', 'psj']].filter(([k]) => S[k]).map(([, v]) => v);
 function fname(it, kind) {   // 앞 단어 + 원래 이름 + 뒤 단어 + 순번(목록 순서) + 확장자
   const clean = t => String(t || '').replace(/[\\/:*?"<>|]/g, '');
   const q = +S.seq ? '_' + String(items.indexOf(it) + 1).padStart(+S.seq, '0') : '';
-  return clean(S.prefix) + it.name.replace(/\.[^.]+$/, '') + clean(S.suffix) + q + EXT[kind];
+  const n = clean(S.prefix) + it.name.replace(/\.[^.]+$/, '') + clean(S.suffix) + q;
+  return n + (kind === 'psj' && n + EXT.psj === it.name ? '_ps' : '') + EXT[kind];   // 원본 JPG 와 같은 이름 방지
 }
 const fpath = (it, kind) => (S.subdir ? SUB[kind] + '/' : '') + fname(it, kind);
 async function renderFiles(it, bmp) {
@@ -1059,7 +1158,22 @@ async function renderFiles(it, bmp) {
   const mk = new OffscreenCanvas(PW, PH), g2 = mk.getContext('2d');
   g2.imageSmoothingQuality = 'high'; g2.drawImage(alphaCanvas(al, ww, wh, true, S.maskInv), 0, 0, PW, PH);
   return { svg: new Blob([buildSVG(r, W, H)], { type: 'image/svg+xml' }),
-           png: await cut.convertToBlob({ type: 'image/png' }), mask: await mk.convertToBlob({ type: 'image/png' }) };
+           png: await cut.convertToBlob({ type: 'image/png' }), mask: await mk.convertToBlob({ type: 'image/png' }),
+           psj: S.fPsj ? await psJpeg(it, bmp, r, W, H) : null };
+}
+// 원본 JPG + 포토샵 패스. JPG 원본(방향 정보 없음)은 이미지 데이터를 그대로 두고 패스만 넣음,
+// 그 밖(PNG·WebP·회전된 JPG)은 JPG(품질 95, 투명 = 흰색)로 바꿔 저장
+async function psJpeg(it, bmp, r, W, H) {
+  let src = new Uint8Array(await it.file.arrayBuffer());
+  if (!(src[0] === 0xFF && src[1] === 0xD8) || Core.jpegOrientation(src) > 1) {
+    const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(bmp, 0, 0);
+    src = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .95 })).arrayBuffer());
+  }
+  const res = [Core.psIRB(2000, 'Vector Man', Core.psPathData(r.d, W, H))];
+  if (r.cut) res.push(Core.psIRB(2001, 'Cut Line', Core.psPathData(r.cut, W, H)));
+  if (S.psClip) res.push(Core.psIRB(2999, '', Core.psPascal('Vector Man')));
+  return new Blob([Core.jpegWithPaths(src, res)], { type: 'image/jpeg' });
 }
 
 /* ================= 목록 ================= */
@@ -1367,7 +1481,7 @@ function uniq(used, path) {   // 같은 이름이 겹치면 ' (2)' 붙임 (같�
   used.add(p); return p;
 }
 async function saveFiles(list, dir) {   // list = 사진 목록. dir 있으면 폴더, 없으면 1장 = 파일 내려받기 · 여러 장 = ZIP
-  const ks = fmtKinds(); if (!ks.length) { popup('저장할 형식(SVG · PNG · 마스크)을 하나 이상 고르세요.', [['ok', '확인']]); return; }
+  const ks = fmtKinds(); if (!ks.length) { popup('저장할 형식(SVG · PNG · 마스크 · PS패스)을 하나 이상 고르세요.', [['ok', '확인']]); return; }
   const zip = !dir && list.length > 1 ? new JSZip() : null, used = new Set(); let n = 0;
   try {
     for (let k = 0; k < list.length; k++) {

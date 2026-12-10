@@ -59,6 +59,15 @@ async def main():
     async with pg.expect_download() as d: await pg.click('#sAll')
     dl = await d.value; await dl.save_as(OUT('a.zip')); print('dl', dl.suggested_filename, os.path.getsize(OUT('a.zip')), zipfile.ZipFile(OUT('a.zip')).namelist())
     await pg.wait_for_timeout(300); dls.clear()
+    # PS 패스: 켜면 JPG(원본 이미지 데이터 + 8BIM 패스 2000·칼선 2001) 저장
+    await pg.click('#fmt [data-f=fMask]'); await pg.click('#fmt [data-f=fPng]'); await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPsj]')
+    async with pg.expect_download() as d: await pg.click('#sOne')
+    dl = await d.value; await dl.save_as(OUT('ps.jpg'))
+    from PIL import Image
+    im = Image.open(OUT('ps.jpg')); im.load(); ps = im.info.get('photoshop', {})
+    src = open(T / 'person.jpg', 'rb').read(); out = open(OUT('ps.jpg'), 'rb').read()
+    print('ps jpg:', dl.suggested_filename, im.size, sorted(ps), '| 이미지 데이터 그대로:', out[out.index(b'\xff\xda'):] == src[src.index(b'\xff\xda'):])
+    await pg.click('#fmt [data-f=fPsj]'); await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPng]'); dls.clear()
     # 되돌리기: 슬라이더 3번 변경 → Ctrl+Z 3번 → 처음 값, Ctrl+Shift+Z → 다시
     v0 = await pg.input_value('#k_thr')
     for v in ['0.3', '0.4', '0.6']:

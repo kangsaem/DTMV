@@ -332,6 +332,101 @@ const Core = (() => {
     return r;
   }
 
-  return { blur, label, cleanup, dist, offset, trace, simplify, outline, vectorize, bez };
+  // ===== 포토샵 패스 (Adobe Path resource: 26바이트 레코드, 좌표 = 사진 크기 대비 8.24 고정소수, 세로 먼저) =====
+  // SVG d(M·L·C·Z 절대 좌표, 이 엔진이 만든 것) → 하위 패스 [{start, segs:[{l:[x,y]}|{c:[c1,c2,끝]}]}]
+  function parseD(d) {
+    const t = String(d).match(/[MLCZ]|-?[\d.]+(?:e-?\d+)?/gi) || [], out = []; let i = 0, cur = null;
+    const num = () => +t[i++];
+    while (i < t.length) {
+      const k = t[i++].toUpperCase();
+      if (k === 'M') { cur = { start: [num(), num()], segs: [] }; out.push(cur); }
+      else if (k === 'L') cur.segs.push({ l: [num(), num()] });
+      else if (k === 'C') cur.segs.push({ c: [[num(), num()], [num(), num()], [num(), num()]] });
+      else if (k === 'Z') cur = null;
+    }
+    return out;
+  }
+  function psPathData(d, W, H) {
+    const subs = parseD(d).filter(s => s.segs.length);
+    let n = 0; for (const s of subs) n += 1 + s.segs.length + 1;
+    const buf = new Uint8Array(26 * (2 + n)), dv = new DataView(buf.buffer); let o = 0;
+    const rec = sel => { dv.setUint16(o, sel); o += 26; return o - 24; };
+    const fx = v => Math.max(-0x80000000, Math.min(0x7fffffff, Math.round(v * 16777216)));
+    const pt = (q, p) => { dv.setInt32(q, fx(p[1] / H)); dv.setInt32(q + 4, fx(p[0] / W)); };
+    rec(6); rec(8);                                   // 채우기 규칙 레코드 · 처음 채우기(0 = 빈 상태에서 시작)
+    let used = 2;
+    for (const s of subs) {
+      const segs = s.segs.slice(), end = q => q.l || q.c[2];
+      const last = end(segs[segs.length - 1]);
+      if (Math.hypot(last[0] - s.start[0], last[1] - s.start[1]) > 1e-6) segs.push({ l: s.start });   // 닫는 직선
+      const m = segs.length;
+      dv.setUint16(rec(0), m); used++;                // 닫힌 하위 패스 길이 레코드
+      for (let k = 0; k < m; k++) {
+        const a = end(segs[k]), pin = segs[k].c ? segs[k].c[1] : a, nx = segs[(k + 1) % m], pout = nx.c ? nx.c[0] : a;
+        const v1 = [pin[0] - a[0], pin[1] - a[1]], v2 = [pout[0] - a[0], pout[1] - a[1]], l1 = Math.hypot(...v1), l2 = Math.hypot(...v2);
+        const smooth = l1 > 1e-3 && l2 > 1e-3 && (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2) < -0.996;   // 핸들이 일직선 = 연결 점
+        const q = rec(smooth ? 1 : 2); used++;
+        pt(q, pin); pt(q + 8, a); pt(q + 16, pout);
+      }
+    }
+    return buf.subarray(0, 26 * used);
+  }
+  const ascii = s => Array.from(String(s), c => c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 63).slice(0, 255);
+  function psPascal(name) { const b = ascii(name); return Uint8Array.from([b.length, ...b]); }
+  function psIRB(id, name, data) {               // '8BIM' 이미지 리소스 블록 하나
+    const nm = psPascal(name), np = nm.length + (nm.length & 1), dp = data.length + (data.length & 1);
+    const buf = new Uint8Array(4 + 2 + np + 4 + dp), dv = new DataView(buf.buffer);
+    buf.set([56, 66, 73, 77]); dv.setUint16(4, id); buf.set(nm, 6); dv.setUint32(6 + np, data.length); buf.set(data, 10 + np);
+    return buf;
+  }
+  function jpegSegs(b) {                          // SOI 다음 ~ 첫 비-APP 표시까지 [{m, s(시작), e(끝)}]
+    if (b[0] !== 0xFF || b[1] !== 0xD8) throw new Error('JPEG 파일이 아닙니다');
+    const out = []; let i = 2;
+    while (i + 4 <= b.length && b[i] === 0xFF) {
+      const m = b[i + 1]; if (m === 0xFF) { i++; continue; }
+      if (!((m >= 0xE0 && m <= 0xEF) || m === 0xFE)) break;
+      const e = i + 2 + (b[i + 2] << 8 | b[i + 3]); out.push({ m, s: i, e }); i = e;
+    }
+    return { segs: out, body: i };
+  }
+  function jpegOrientation(b) {                   // EXIF 방향(1 = 그대로)
+    try {
+      for (const g of jpegSegs(b).segs) {
+        if (g.m !== 0xE1 || String.fromCharCode(...b.subarray(g.s + 4, g.s + 10)) !== 'Exif\0\0') continue;
+        const t = g.s + 10, dv = new DataView(b.buffer, b.byteOffset), le = b[t] === 0x49;
+        const u16 = p => dv.getUint16(p, le), ifd = t + dv.getUint32(t + 4, le);
+        for (let k = 0, n = u16(ifd); k < n; k++) { const e = ifd + 2 + k * 12; if (u16(e) === 0x0112) return u16(e + 8); }
+      }
+    } catch (e) {}
+    return 1;
+  }
+  const PS3 = [80, 104, 111, 116, 111, 115, 104, 111, 112, 32, 51, 46, 48, 0];   // 'Photoshop 3.0\0'
+  // JPEG 에 패스 리소스(blocks)를 넣음. 이미지 데이터는 그대로(다시 압축 안 함). 기존 패스(1025·2000~2999)는 바꿔 씀
+  function jpegWithPaths(b, blocks) {
+    const { segs, body } = jpegSegs(b), keep = [];
+    const isPS = g => g.m === 0xED && PS3.every((c, k) => b[g.s + 4 + k] === c);
+    for (const g of segs.filter(isPS)) {          // 기존 Photoshop 리소스 중 패스가 아닌 것만 남김
+      let p = g.s + 4 + PS3.length;
+      while (p + 12 <= g.e && b[p] === 56 && b[p + 1] === 66 && b[p + 2] === 73 && b[p + 3] === 77) {
+        const id = b[p + 4] << 8 | b[p + 5], nl = b[p + 6] + 1, np = nl + (nl & 1), q = p + 6 + np;
+        const sz = (b[q] << 24 | b[q + 1] << 16 | b[q + 2] << 8 | b[q + 3]) >>> 0, e = q + 4 + sz + (sz & 1);
+        if (!(id === 1025 || (id >= 2000 && id <= 2999))) keep.push(b.subarray(p, Math.min(e, g.e)));
+        p = e;
+      }
+    }
+    const all = keep.concat(blocks), len = 2 + PS3.length + all.reduce((a, x) => a + x.length, 0);
+    if (len > 65535) throw new Error('패스 점이 너무 많아 JPEG 한 구역에 넣을 수 없습니다 (허용 오차를 키우거나 목표 점 수를 줄이세요)');
+    const app = new Uint8Array(2 + len); app.set([0xFF, 0xED, len >> 8, len & 255]); app.set(PS3, 4);
+    let p = 4 + PS3.length; for (const x of all) { app.set(x, p); p += x.length; }
+    const rest = segs.filter(g => !isPS(g)), parts = [b.subarray(0, 2)];
+    let at = rest.findIndex(g => g.m > 0xE2 || g.m === 0xFE); if (at < 0) at = rest.length;   // APP0~2(JFIF·EXIF·ICC) 다음에 넣음
+    rest.slice(0, at).forEach(g => parts.push(b.subarray(g.s, g.e))); parts.push(app);
+    rest.slice(at).forEach(g => parts.push(b.subarray(g.s, g.e))); parts.push(b.subarray(body));
+    const out = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let o = 0;
+    for (const x of parts) { out.set(x, o); o += x.length; }
+    return out;
+  }
+
+  return { blur, label, cleanup, dist, offset, trace, simplify, outline, vectorize, bez, parseD, psPathData, psPascal, psIRB, jpegOrientation, jpegWithPaths };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

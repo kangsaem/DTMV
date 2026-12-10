@@ -26,3 +26,19 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) q[y * W + x] = Math.hypo
 let t = Date.now(); C.vectorize(q, W, H, { ...base, smooth: 3, speck: .02, hole: .003, offset: 10, cut: 20 });
 console.log('ok · 2048x1536 확장+칼선', Date.now() - t, 'ms');
 fs.writeFileSync(__dirname + '/out_core.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><path d="${hard.d}"/><path fill="none" stroke="red" d="${r.cut}"/><path fill-rule="evenodd" fill="#555" d="${r.d}"/></svg>`);
+// 포토샵 패스: 레코드 구조 · JPEG 에 넣기(이미지 데이터 그대로) · 기존 패스 바꿔 쓰기
+{
+  const r2 = run({ people: 1 }), d = C.psPathData(r2.d, w, h), dv = new DataView(d.buffer, d.byteOffset);
+  assert(d.length % 26 === 0 && dv.getUint16(0) === 6 && dv.getUint16(26) === 8, '첫 레코드 = 채우기 규칙');
+  const subs = C.parseD(r2.d); assert.strictEqual(dv.getUint16(52), 0); assert.strictEqual(dv.getUint16(54), subs[0].segs.length, '하위 패스 점 수');
+  assert.strictEqual(d.length / 26, 2 + subs.reduce((a, s) => a + 1 + s.segs.length, 0), '레코드 수');
+  const ax = dv.getInt32(52 + 26 + 2 + 12) / 16777216 * w, a0 = subs[0].segs[0].l || subs[0].segs[0].c[2];
+  assert(Math.abs(ax - a0[0]) < 1e-3, '좌표 = 사진 대비 8.24');
+  const jpg = fs.readFileSync(__dirname + '/person.jpg'), blk = [C.psIRB(2000, 'Vector Man', d), C.psIRB(2999, '', C.psPascal('Vector Man'))];
+  const out = C.jpegWithPaths(new Uint8Array(jpg), blk), again = C.jpegWithPaths(out, [C.psIRB(2000, 'Vector Man', d)]);
+  const sos = b => Buffer.from(b).indexOf(Buffer.from([0xFF, 0xDA]));
+  assert(Buffer.from(out).subarray(sos(out)).equals(jpg.subarray(sos(jpg))), '이미지 데이터 그대로');
+  assert.strictEqual(again.length, out.length - blk[1].length, '다시 넣으면 기존 패스 교체');
+  fs.writeFileSync(__dirname + '/out_path.jpg', out);
+  console.log('ok · PS 패스', d.length / 26, '레코드 · jpg', jpg.length, '→', out.length, '· 방향', C.jpegOrientation(out));
+}
