@@ -66,7 +66,7 @@ async def main():
     from PIL import Image
     im = Image.open(OUT('ps.jpg')); im.load(); ps = im.info.get('photoshop', {})
     src = open(T / 'person.jpg', 'rb').read(); out = open(OUT('ps.jpg'), 'rb').read()
-    print('ps jpg:', dl.suggested_filename, im.size, sorted(ps), '| 이미지 데이터 그대로:', out[out.index(b'\xff\xda'):] == src[src.index(b'\xff\xda'):])
+    print('ps jpg:', dl.suggested_filename, im.size, sorted(ps), [ps[k][:12] for k in sorted(ps)][:0], '| 이미지 데이터 그대로:', out[out.index(b'\xff\xda'):] == src[src.index(b'\xff\xda'):])
     await pg.click('#fmt [data-f=fPsj]'); await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPng]'); dls.clear()
     # 되돌리기: 슬라이더 3번 변경 → Ctrl+Z 3번 → 처음 값, Ctrl+Shift+Z → 다시
     v0 = await pg.input_value('#k_thr')
@@ -122,6 +122,19 @@ async def main():
       window.showDirectoryPicker=async()=>{const h=mk('');h.name='출력';return h}''')
     await setv('saveTo', 'dir'); await pg.click('#sAll'); await pg.wait_for_timeout(2500)
     print('17c dir:', await pg.evaluate('window.__w.map(x=>x[0]+":"+(x[1]>0))'), '|', await pg.text_content('#nmEx'))
+    # v0.9.2 저장할 때마다 폴더 고르기: 저장 2번 = 폴더 창 2번
+    await pg.evaluate("window.__pk=0;const o=window.showDirectoryPicker;window.showDirectoryPicker=async(x)=>{window.__pk++;return o(x)}")
+    await setv('saveTo', 'ask'); await pg.click('#sOne'); await pg.wait_for_timeout(1500); await pg.click('#sOne'); await pg.wait_for_timeout(1500)
+    print('17f ask: 폴더 창', await pg.evaluate('window.__pk'), '번 |', await pg.text_content('#nmEx'))
+    # v0.9.2 폴더째 드래그(가짜 항목): 하위 폴더까지 사진만 이름순, txt 건너뜀
+    n0 = await pg.evaluate("document.querySelectorAll('.it').length")
+    await pg.evaluate('''(async()=>{const b=await (await fetch(document.querySelector('.it img')?.src||'data:,')).blob().catch(()=>new Blob());
+      const F=(n,t)=>({isFile:true,isDirectory:false,name:n,file:(ok)=>ok(new File([b],n,{type:t}))});
+      const D=(n,kids)=>({isFile:false,isDirectory:true,name:n,createReader:()=>{let d=false;return {readEntries:(ok)=>{ok(d?[]:kids);d=true}}}});
+      const root=D('사진',[F('b10.jpg','image/jpeg'),F('b2.jpg','image/jpeg'),F('메모.txt','text/plain'),D('하위',[F('a1.png','image/png')])]);
+      document.dispatchEvent(Object.assign(new Event('drop'),{dataTransfer:{files:[],items:[{webkitGetAsEntry:()=>root}]}}))})()''')
+    await pg.wait_for_timeout(800)
+    print('17g folder drop:', await pg.evaluate("[...document.querySelectorAll('.it b, .it .nm, .it span')].map(e=>e.textContent).slice(-6)"), '| 추가', await pg.evaluate("document.querySelectorAll('.it').length") - n0, '|', await pg.text_content('#busy'))
     await setv('saveTo', 'zip'); await pg.eval_on_selector('#k_autoSave', "(e)=>{e.checked=true;e.dispatchEvent(new Event('input'))}")
     await pg.set_input_files('#fin', [str(T / 'person.jpg')]); await pg.wait_for_timeout(300)
     async with pg.expect_download(timeout=90000) as d: await pg.click('#runAll')

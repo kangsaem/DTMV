@@ -194,7 +194,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     </div>
   </aside>
   <section id="mid">
-    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.1</span></div>
+    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.2</span></div>
     <div id="stage">
       <canvas id="cv"></canvas>
       <div id="empty">사진을 끌어다 놓기</div>
@@ -766,9 +766,9 @@ const GROUPS = [
   ]],
   ['저장', [
     { k: 'prefix', l: '앞 단어', t: 'text', d: '', tip: '원래 파일 이름 앞에 붙일 단어 (비우면 없음)' },
-    { k: 'suffix', l: '뒤 단어', t: 'text', d: '_vm', tip: '원래 파일 이름 뒤에 붙일 단어' },
+    { k: 'suffix', l: '뒤 단어', t: 'text', d: '_a', tip: '원래 파일 이름 뒤에 붙일 단어 (비우면 없음 · 두 번 클릭 = 기본 _a)' },
     { k: 'seq', l: '순번', t: 'select', d: '0', o: [['0', '없음'], ['1', '_1, _2'], ['2', '_01, _02'], ['3', '_001, _002']], tip: '작업 파일 목록 순서대로 번호를 뒤 단어 다음에 붙임' },
-    { k: 'saveTo', l: '저장 방식', t: 'select', d: 'zip', o: [['zip', '내려받기 (전체 = ZIP)'], ['dir', '폴더에 바로']], tip: '내려받기 = 한 장은 파일로, 전체는 ZIP 하나로 · 폴더에 바로 = 처음 한 번 고른 폴더에 바로 씀 (크롬·엣지, 같은 이름은 덮어씀)' },
+    { k: 'saveTo', l: '저장 방식', t: 'select', d: 'zip', o: [['zip', '내려받기 (전체 = ZIP)'], ['dir', '폴더에 바로'], ['ask', '저장할 때마다 폴더 고르기']], tip: '내려받기 = 한 장은 파일로, 전체는 ZIP 하나로 · 폴더에 바로 = 처음 한 번 고른 폴더에 바로 씀 · 저장할 때마다 = 저장 누를 때마다 폴더 창(직전 폴더에서 열림) (폴더 방식은 크롬·엣지, 같은 이름은 덮어씀)' },
     { k: 'subdir', l: '', t: 'check', d: false, c: '형식별 하위 폴더', tip: 'svg/ · png/ · mask/ · jpg/ 폴더로 나눠 저장 (ZIP·폴더 모두)' },
     { k: 'autoSave', l: '', t: 'check', d: false, c: '전체 처리 후 바로 저장', tip: '[전체 처리]가 끝나면 고른 형식을 위 방식대로 저장' },
   ]],
@@ -798,6 +798,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 const LAST = store.get('vman.last', {}), LASTOK = LAST.ver === 3;   // v0.3 부터 '허용 오차' 뜻이 바뀌어 예전 마지막 설정은 버림
 let S = { ...DEF, ...(LASTOK ? LAST.v : {}) };
+if (!store.get('vman.sfxA', false)) { if (S.suffix === '_vm') S.suffix = '_a'; store.set('vman.sfxA', true); }   // v0.9.2: 기본 뒤 단어 _vm → _a (한 번만)
 let presetName = (LASTOK && LAST.name) || '기본';
 let userPresets = store.get('vman.presets', []);
 
@@ -858,7 +859,7 @@ function nameEx() {   // 저장 칸: 파일 이름 예시 + 저장 방식
   const q = +S.seq ? '_' + String(it ? items.indexOf(it) + 1 : 1).padStart(+S.seq, '0') : '';
   const stem = `<b>${esc(S.prefix || '')}</b>${esc(n)}<b>${esc(S.suffix || '')}${q}</b>`;
   const ex = ks.length ? ks.map(k => (S.subdir ? SUB[k] + '/' : '') + stem + EXT[k]).join(' · ') : '<span style="color:#ff7b7b">저장할 형식을 고르세요</span>';
-  const to = S.saveTo === 'dir' ? `폴더 <b>${dirH ? esc(dirH.name) : '(저장할 때 고름)'}</b>` : '내려받기 · 전체 = ZIP';
+  const to = S.saveTo === 'ask' ? '저장할 때마다 폴더 고름' : S.saveTo === 'dir' ? `폴더 <b>${dirH ? esc(dirH.name) : '(저장할 때 고름)'}</b>` : '내려받기 · 전체 = ZIP';
   $('nmEx').innerHTML = `${ex}<br>→ ${to}${S.autoSave ? ' · 처리 후 바로 저장' : ''}`;
 }
 function syncUI() {
@@ -951,7 +952,7 @@ $('presetPane').onclick = async e => {
   } else if (a.dataset.a === 'reset') { applyPreset(BUILTIN[0]); drawPList(); }
   else if (a.dataset.a === 'exp') {
     if (!userPresets.length) { popup('내보낼 사용자 프리셋이 없습니다.', [['ok', '확인']]); return; }
-    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.1', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
+    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.2', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
   } else if (a.dataset.a === 'imp') $('fpreset').click();
 };
 function savePresets() { if (!store.set('vman.presets', userPresets)) popup('이 브라우저에 저장하지 못했습니다.\n내보내기로 파일에 백업하세요.', [['ok', '확인']]); }
@@ -1170,16 +1171,18 @@ async function psJpeg(it, bmp, r, W, H) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(bmp, 0, 0);
     src = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .95 })).arrayBuffer());
   }
-  const res = [Core.psIRB(2000, 'Vector Man', Core.psPathData(r.d, W, H))];
-  if (r.cut) res.push(Core.psIRB(2001, 'Cut Line', Core.psPathData(r.cut, W, H)));
-  if (S.psClip) res.push(Core.psIRB(2999, '', Core.psPascal('Vector Man')));
+  const res = [Core.psIRB(2000, 'Path 1', Core.psPathData(r.d, W, H))];
+  if (r.cut) res.push(Core.psIRB(2001, 'Path 2', Core.psPathData(r.cut, W, H)));
+  if (S.psClip) res.push(Core.psIRB(2999, '', Core.psPascal('Path 1')));
   return new Blob([Core.jpegWithPaths(src, res)], { type: 'image/jpeg' });
 }
 
 /* ================= 목록 ================= */
 const items = []; let sel = -1, view = 'line', cur = null, res = null;
+const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|tiff?)$/i;
+const isImg = f => f.type ? f.type.startsWith('image/') : IMG_EXT.test(f.name);
 function addFiles(fs) {
-  for (const f of fs) if (f.type.startsWith('image/')) { const it = { file: f, name: f.name, url: '', mask: null, st: '대기', cls: '' }; items.push(it); thumb(it); }
+  for (const f of fs) if (isImg(f)) { const it = { file: f, name: f.name, url: '', mask: null, st: '대기', cls: '' }; items.push(it); thumb(it); }
   drawList(); if (sel < 0 && items.length) select(0);
   ensureModel().catch(() => {});
 }
@@ -1500,21 +1503,22 @@ async function saveFiles(list, dir) {   // list = 사진 목록. dir 있으면 �
     busy(''); flash(dir ? `${n}개 파일 저장 → ${dir.name}` : zip ? `ZIP 저장 · 파일 ${n}개` : `${n}개 파일 저장`);
   } catch (e) { busy(''); popup('저장하지 못했습니다.\n' + (e.message || e), [['ok', '확인']]); }
 }
+const toDir = () => S.saveTo === 'dir' || S.saveTo === 'ask';   // 폴더에 씀 (ask = 매번 고름)
 async function saveOne() {
   if (!cur || !cur.it.mask) return;
-  const dir = S.saveTo === 'dir' ? await ensureDir() : null; if (S.saveTo === 'dir' && !dir) return;
+  const dir = toDir() ? await ensureDir(S.saveTo === 'ask') : null; if (toDir() && !dir) return;
   await saveFiles([cur.it], dir);
 }
 async function saveAll() {
   const done = items.filter(i => i.mask); if (!done.length) return;
-  const dir = S.saveTo === 'dir' ? await ensureDir() : null; if (S.saveTo === 'dir' && !dir) return;
+  const dir = toDir() ? await ensureDir(S.saveTo === 'ask') : null; if (toDir() && !dir) return;
   await saveFiles(done, dir);
 }
 async function runAll() {
   $('runAll').disabled = true;
   // 처리 후 바로 저장 + 폴더 = 폴더 고르기는 지금(버튼 누른 순간) 해야 함
-  const dir = S.autoSave && S.saveTo === 'dir' ? await ensureDir() : null;
-  if (S.autoSave && S.saveTo === 'dir' && !dir) { $('runAll').disabled = false; return; }
+  const dir = S.autoSave && toDir() ? await ensureDir(S.saveTo === 'ask') : null;
+  if (S.autoSave && toDir() && !dir) { $('runAll').disabled = false; return; }
   try { await ensureModel(); } catch (e) { $('runAll').disabled = false; popup(e.message, [['ok', '확인']]); return; }
   for (let i = 0; i < items.length; i++) { if (!items[i].mask) { busy(`처리 중 ${i + 1} / ${items.length}`); try { await process(i); } catch (e) {} } }
   busy(''); drawList(); if (sel >= 0) update();
@@ -1527,7 +1531,25 @@ $('undoBtn').onclick = () => undo(); $('redoBtn').onclick = () => redo();
 $('fin').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 ['dragover', 'dragenter'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); $('stage').classList.add('drag'); }));
 ['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); $('stage').classList.remove('drag'); }));
-document.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+document.addEventListener('drop', e => dropFiles(e.dataTransfer));
+// 드래그: 파일 여러 개 + 폴더(하위 폴더까지). 사진만 이름순으로 추가, 나머지는 건너뜀
+async function dropFiles(dt) {
+  const ents = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);   // await 전에 꺼내야 함
+  if (!ents.length || !ents.some(x => x.isDirectory)) return addFiles(dt.files);
+  busy('폴더 읽는 중…');
+  const out = [];
+  const walk = async (en, path) => {
+    if (en.isFile) { const f = await new Promise((ok, no) => en.file(ok, no)).catch(() => null); if (f) out.push([path + f.name, f]); return; }
+    const rd = en.createReader(); let all = [], b;
+    do { b = await new Promise((ok, no) => rd.readEntries(ok, no)).catch(() => []); all = all.concat(b); } while (b.length);   // 100개씩 나눠 옴
+    for (const c of all) await walk(c, path + en.name + '/');
+  };
+  for (const en of ents) await walk(en, '');
+  out.sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+  const img = out.filter(([, f]) => isImg(f)).map(([, f]) => f), skip = out.length - img.length;
+  busy(''); addFiles(img);
+  flash(`사진 ${img.length}장 추가` + (skip ? ` · ${skip}개 건너뜀` : ''));
+}
 $('list').onclick = e => { $('ctx').style.display = 'none'; const el = e.target.closest('.it'); if (el) select(+el.dataset.i); };
 $('list').oncontextmenu = e => {   // 오른쪽 버튼 메뉴
   const el = e.target.closest('.it'); if (!el) return; e.preventDefault();
