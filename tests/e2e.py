@@ -23,6 +23,8 @@ async def main():
     await pg.set_input_files('#fin', [str(T / 'person.jpg')] * 2)
     await pg.wait_for_function("/\\d/.test(document.getElementById('pts').textContent)", timeout=90000)
     print('1 pts:', await pg.text_content('#pts'), '|', await pg.text_content('#mtext'))
+    print('1c 기본 형식:', await pg.evaluate("[...document.querySelectorAll('#fmt .on')].map(b=>b.textContent)"), '|', await pg.text_content('#nmEx'))
+    await pg.click('#fmt [data-f=fPsj]'); await pg.click('#fmt [data-f=fPng]'); await pg.eval_on_selector('#k_suffix', "(e)=>{e.value='_vm';e.dispatchEvent(new Event('input'))}")   # 아래 시험은 예전 기본(SVG·PNG, _vm) 기준
     await pg.screenshot(path=OUT('1_line.png'))
     await pg.eval_on_selector('#k_target', "(e)=>{e.value='40';e.dispatchEvent(new Event('input'))}"); await pg.wait_for_timeout(500)
     print('1b target 40:', await pg.text_content('#pts'))
