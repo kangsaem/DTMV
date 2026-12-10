@@ -42,3 +42,18 @@ fs.writeFileSync(__dirname + '/out_core.svg', `<svg xmlns="http://www.w3.org/200
   fs.writeFileSync(__dirname + '/out_path.jpg', out);
   console.log('ok · PS 패스', d.length / 26, '레코드 · jpg', jpg.length, '→', out.length, '· 방향', C.jpegOrientation(out));
 }
+// AI(.ai = PDF 호환): xref 위치 · 경로 연산 · 좌표 뒤집기
+{
+  const r3 = run({ people: 1, cut: 8 }), b = C.aiFile([{ d: r3.d, fill: '#000000' }, { d: r3.cut, stroke: '#ff0000', sw: 1 }], w, h), s = Buffer.from(b).toString('latin1');
+  assert(s.startsWith('%PDF-1.4') && s.trimEnd().endsWith('%%EOF'), 'PDF 머리·꼬리');
+  const x = +s.match(/startxref\n(\d+)/)[1]; assert(s.startsWith('xref', x), 'startxref 위치');
+  const offs = s.slice(x).match(/(\d{10}) 00000 n/g).map(t => +t.slice(0, 10));
+  offs.forEach((o, i) => assert(s.startsWith(`${i + 1} 0 obj`, o), 'xref 오프셋 ' + (i + 1)));
+  const len = +s.match(/\/Length (\d+)/)[1], st = s.indexOf('stream\n') + 7; assert.strictEqual(s.slice(st + len, st + len + 9), 'endstream', '스트림 길이');
+  assert(/\nf\*\n/.test(s) && /\nS\n/.test(s) && s.includes(`1 0 0 -1 0 ${h} cm`), '채움(even-odd)·선·좌표 뒤집기');
+  assert.strictEqual((s.match(/ m\n/g) || []).length, C.parseD(r3.d).length + C.parseD(r3.cut).length, '하위 패스 수');
+  const big = Buffer.from(C.aiFile([{ d: 'M0 0L100 0L100 100Z', fill: '#fff' }], 28800, 1000)).toString('latin1');
+  assert(big.includes('/MediaBox [0 0 14400 500]') && big.includes('0.5 0 0 -0.5 0 500 cm'), '14400pt 넘으면 줄임');
+  fs.writeFileSync(__dirname + '/out_core.ai', b);
+  console.log('ok · AI', b.length, 'bytes');
+}

@@ -133,7 +133,7 @@ body{grid-template-rows:minmax(0,1fr)}
 #side .res .btns{margin-bottom:0}
 .nm{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;font-size:12px;margin-bottom:4px}.nm label{color:#cfcfcf;text-align:right}
 .ex{font-size:11px;color:var(--sub);margin:0 0 10px;word-break:break-all;cursor:pointer;line-height:1.5}.ex b{color:#fff;font-weight:600}.ex:hover{color:#cfcfcf}
-#fmt{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px;margin-bottom:6px}#fmt button{height:28px;font-size:12px}
+#fmt{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:6px}#fmt button{height:28px;font-size:12px;padding:0;white-space:nowrap;letter-spacing:-.3px}
 #clear{height:24px;font-size:11px;padding:0 8px;font-weight:400}
 #pvBox,#bgBox{position:absolute;bottom:10px;background:rgba(35,35,35,.92);border:1px solid #444;padding:6px 8px;z-index:2;font-size:11px;color:var(--sub)}
 #pvBox{left:10px;width:250px;padding:6px 8px 2px}#pvBox .r{grid-template-columns:52px minmax(0,1fr) 40px;margin-bottom:2px;min-height:24px}#pvBox .r label{font-size:11px}
@@ -242,7 +242,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
       <div class="big" id="pts">–<small>점</small></div>
       <div class="stat"><div><b id="stPaths">–</b><span>패스</span></div><div><b id="stTol">–</b><span>오차</span></div><div><b id="stSize">–</b><span>원본</span></div><div><b id="stMs">–</b><span>계산</span></div></div>
       <div class="h2">저장</div>
-      <div id="fmt"><button class="b" data-f="fSvg" title="벡터 SVG">SVG</button><button class="b" data-f="fPng" title="배경을 지운 투명 PNG">PNG</button><button class="b" data-f="fMask" title="흑백 마스크 PNG">마스크</button><button class="b" data-f="fPsj" title="원본 JPG + 포토샵 패스 (포토샵 패스 패널에서 펜 툴로 바로 수정)">PS패스</button></div>
+      <div id="fmt"><button class="b" data-f="fAi" title="일러스트레이터·에펙용 AI (에펙: 가져온 뒤 레이어 우클릭 › Create Shapes from Vector Layer)">AI</button><button class="b" data-f="fSvg" title="벡터 SVG (웹·기타)">SVG</button><button class="b" data-f="fPng" title="배경을 지운 투명 PNG">PNG</button><button class="b" data-f="fMask" title="흑백 마스크 PNG">마스크</button><button class="b" data-f="fPsj" title="원본 JPG + 포토샵 패스 (포토샵 패스 패널에서 펜 툴로 바로 수정)">PS패스</button></div>
       <div class="ex" id="nmEx" title="파일 이름 · 저장 방식 = 설정 › 출력 › 저장 (누르면 이동)"></div>
       <div class="btns">
         <button id="sOne" class="b red" disabled title="선택한 사진을 고른 형식으로 저장">저장</button>
@@ -317,7 +317,7 @@ const GROUPS = [
     { k: 'holeAll', l: '', t: 'check', d: false, c: '구멍 전부 메우기', tip: '팔과 몸 사이 같은 큰 구멍까지 모두 메움' },
     { k: 'people', l: '인물 수', t: 'select', d: '0', o: [['0', '전부'], ['1', '1명 (가장 큰 것)'], ['2', '2명'], ['3', '3명']] },
   ]],
-  ['SVG 출력', [
+  ['SVG · AI 출력', [
     { k: 'svgMode', l: '모양', t: 'select', d: 'fill', o: [['fill', '채움'], ['stroke', '선'], ['both', '채움 + 선']] },
     { k: 'fillColor', l: '채움 색', t: 'color', d: '#000000' },
     { k: 'strokeColor', l: '선 색', t: 'color', d: '#000000' },
@@ -348,9 +348,9 @@ const GROUPS = [
 ];
 const SPEC = {}; GROUPS.forEach(([, a]) => a.forEach(s => SPEC[s.k] = s));
 const DEF = Object.fromEntries(Object.values(SPEC).map(s => [s.k, s.d]));
-Object.assign(DEF, { fSvg: true, fPng: false, fMask: false, fPsj: true });   // 저장 형식 (저장 칸 버튼)
+Object.assign(DEF, { fAi: true, fSvg: false, fPng: false, fMask: false, fPsj: true });   // 저장 형식 (저장 칸 버튼)
 // 저장 설정은 프리셋과 따로: 프리셋을 바꿔도 그대로, 바꿔도 프리셋 '*' 안 붙음
-const SAVE_KEYS = ['prefix', 'suffix', 'seq', 'saveTo', 'subdir', 'autoSave', 'fSvg', 'fPng', 'fMask', 'fPsj'];
+const SAVE_KEYS = ['prefix', 'suffix', 'seq', 'saveTo', 'subdir', 'autoSave', 'fAi', 'fSvg', 'fPng', 'fMask', 'fPsj'];
 const keepSave = () => Object.fromEntries(SAVE_KEYS.map(k => [k, S[k]]));
 const BASE = { thr: .25, offset: 0, feather: 0, smooth: 0, simplify: 1, corner: 0, curve: 'bezier', speck: 20, hole: 0, holeAll: false, people: '0' };
 Object.assign(DEF, BASE);   // 기본 = 사용자 실사진 값(v0.2.1 '단순 실루엣') + 허용 오차 1px
@@ -369,6 +369,9 @@ let S = { ...DEF, ...(LASTOK ? LAST.v : {}) };
 if (!store.get('vman.def093', false)) {   // v0.9.3: 기본 뒤 단어 _path · 기본 형식 SVG + PS패스로 한 번 맞춤
   if (['_vm', '_a'].includes(S.suffix)) S.suffix = '_path';
   Object.assign(S, { fSvg: true, fPng: false, fPsj: true }); store.set('vman.def093', true);
+}
+if (!store.get('vman.def094', false)) {   // v0.9.4: 일러·에펙 = AI(SVG 는 에펙 구버전에서 안 열림) → 기본 형식 AI + PS패스로 한 번 맞춤
+  Object.assign(S, { fAi: true, fSvg: false }); store.set('vman.def094', true);
 }
 let presetName = (LASTOK && LAST.name) || '기본';
 let userPresets = store.get('vman.presets', []);
@@ -400,7 +403,7 @@ function flash(t) { busy(t); clearTimeout(ft); ft = setTimeout(() => { if ($('bu
 
 /* ================= 설정 화면 ================= */
 const fmt = (s, v) => s.t !== 'range' ? '' : (s.z && +v === 0) ? s.z : (+v).toFixed(s.f || 0) + (s.u || '');
-const SEC = { preset: ['프리셋 · 엔진', []], edge: ['경계', ['경계']], curve: ['곡선', ['곡선']], brush: ['부분 브러시', ['부분 브러시']], clean: ['정리', ['정리']], out: ['출력', ['SVG 출력', 'PNG 출력', 'JPG 패스 출력', '저장']] };
+const SEC = { preset: ['프리셋 · 엔진', []], edge: ['경계', ['경계']], curve: ['곡선', ['곡선']], brush: ['부분 브러시', ['부분 브러시']], clean: ['정리', ['정리']], out: ['출력', ['SVG · AI 출력', 'PNG 출력', 'JPG 패스 출력', '저장']] };
 function buildGroups() {
   const row = s => {
     const id = 'k_' + s.k;
@@ -712,8 +715,13 @@ function buildSVG(r, W, H) {
   if (r.cut) s += `<path id="cutline" fill="none" stroke="${S.cutColor}" stroke-width="1" d="${r.cut}"/>\n`;
   return s + '</svg>\n';
 }
-const EXT = { svg: '.svg', png: '.png', mask: '_mask.png', psj: '.jpg' }, SUB = { svg: 'svg', png: 'png', mask: 'mask', psj: 'jpg' };
-const fmtKinds = () => [['fSvg', 'svg'], ['fPng', 'png'], ['fMask', 'mask'], ['fPsj', 'psj']].filter(([k]) => S[k]).map(([, v]) => v);
+function buildAI(r, W, H) {   // SVG 와 같은 모양·색 설정
+  const m = S.svgMode, it = [{ d: r.d, fill: m === 'stroke' ? null : S.fillColor, stroke: m === 'fill' ? null : S.strokeColor, sw: S.strokeW }];
+  if (r.cut) it.push({ d: r.cut, fill: null, stroke: S.cutColor, sw: 1 });
+  return Core.aiFile(it, W, H);
+}
+const EXT = { ai: '.ai', svg: '.svg', png: '.png', mask: '_mask.png', psj: '.jpg' }, SUB = { ai: 'ai', svg: 'svg', png: 'png', mask: 'mask', psj: 'jpg' };
+const fmtKinds = () => [['fAi', 'ai'], ['fSvg', 'svg'], ['fPng', 'png'], ['fMask', 'mask'], ['fPsj', 'psj']].filter(([k]) => S[k]).map(([, v]) => v);
 function fname(it, kind) {   // 앞 단어 + 원래 이름 + 뒤 단어 + 순번(목록 순서) + 확장자
   const clean = t => String(t || '').replace(/[\\/:*?"<>|]/g, '');
   const q = +S.seq ? '_' + String(items.indexOf(it) + 1).padStart(+S.seq, '0') : '';
@@ -729,7 +737,7 @@ async function renderFiles(it, bmp) {
   g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, PW, PH); g.globalCompositeOperation = 'destination-in'; g.drawImage(alphaCanvas(al, ww, wh), 0, 0, PW, PH);
   const mk = new OffscreenCanvas(PW, PH), g2 = mk.getContext('2d');
   g2.imageSmoothingQuality = 'high'; g2.drawImage(alphaCanvas(al, ww, wh, true, S.maskInv), 0, 0, PW, PH);
-  return { svg: new Blob([buildSVG(r, W, H)], { type: 'image/svg+xml' }),
+  return { ai: new Blob([buildAI(r, W, H)], { type: 'application/pdf' }), svg: new Blob([buildSVG(r, W, H)], { type: 'image/svg+xml' }),
            png: await cut.convertToBlob({ type: 'image/png' }), mask: await mk.convertToBlob({ type: 'image/png' }),
            psj: S.fPsj ? await psJpeg(it, bmp, r, W, H) : null };
 }
@@ -1055,7 +1063,7 @@ function uniq(used, path) {   // 같은 이름이 겹치면 ' (2)' 붙임 (같�
   used.add(p); return p;
 }
 async function saveFiles(list, dir) {   // list = 사진 목록. dir 있으면 폴더, 없으면 1장 = 파일 내려받기 · 여러 장 = ZIP
-  const ks = fmtKinds(); if (!ks.length) { popup('저장할 형식(SVG · PNG · 마스크 · PS패스)을 하나 이상 고르세요.', [['ok', '확인']]); return; }
+  const ks = fmtKinds(); if (!ks.length) { popup('저장할 형식(AI · SVG · PNG · 마스크 · PS패스)을 하나 이상 고르세요.', [['ok', '확인']]); return; }
   const zip = !dir && list.length > 1 ? new JSZip() : null, used = new Set(); let n = 0;
   try {
     for (let k = 0; k < list.length; k++) {

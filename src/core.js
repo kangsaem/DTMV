@@ -427,6 +427,36 @@ const Core = (() => {
     return out;
   }
 
-  return { blur, label, cleanup, dist, offset, trace, simplify, outline, vectorize, bez, parseD, psPathData, psPascal, psIRB, jpegOrientation, jpegWithPaths };
+  // 일러스트레이터·에펙용 .ai (PDF 호환 형식 — 일러는 그대로 열고, 에펙은 가져온 뒤 'Create Shapes from Vector Layer')
+  // items = [{ d, fill: '#rrggbb'|null, stroke: '#rrggbb'|null, sw }] · 1px = 1pt, 긴 변이 14400pt(PDF 한계)를 넘으면 줄임
+  function aiFile(items, W, H) {
+    const k = Math.min(1, 14400 / Math.max(W, H)), PW = W * k, PH = H * k;
+    const f = v => { const s = (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
+    const rgb = h => { const n = parseInt(String(h).replace('#', '').padEnd(6, '0').slice(0, 6), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => f(v / 255)).join(' '); };
+    let c = `q\n${f(k)} 0 0 ${f(-k)} 0 ${f(PH)} cm\n1 j\n`;   // 위→아래 좌표(SVG)를 PDF 좌표로
+    for (const it of items) {
+      const subs = parseD(it.d).filter(s => s.segs.length); if (!subs.length) continue;
+      if (it.fill) c += rgb(it.fill) + ' rg\n';
+      if (it.stroke) c += `${rgb(it.stroke)} RG\n${f(it.sw || 1)} w\n`;
+      for (const s of subs) {
+        c += `${f(s.start[0])} ${f(s.start[1])} m\n`;
+        for (const g of s.segs) c += g.l ? `${f(g.l[0])} ${f(g.l[1])} l\n` : g.c.map(p => f(p[0]) + ' ' + f(p[1])).join(' ') + ' c\n';
+        c += 'h\n';
+      }
+      c += (it.fill && it.stroke ? 'B*' : it.fill ? 'f*' : it.stroke ? 'S' : 'n') + '\n';   // * = even-odd(구멍)
+    }
+    c += 'Q\n';
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(PW)} ${f(PH)}] /Contents 4 0 R /Resources << >> >>`,
+      `<< /Length ${c.length} >>\nstream\n${c}endstream`, '<< /Producer (Vector Man) /Title (Vector Man path) >>'];
+    let s = '%PDF-1.4\n%âãÏÓ\n'; const off = [];
+    objs.forEach((o, i) => { off.push(s.length); s += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const x = s.length;
+    s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    s += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+    return Uint8Array.from(s, ch => ch.charCodeAt(0) & 255);
+  }
+
+  return { blur, label, cleanup, dist, offset, trace, simplify, outline, vectorize, bez, parseD, psPathData, psPascal, psIRB, jpegOrientation, jpegWithPaths, aiFile };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

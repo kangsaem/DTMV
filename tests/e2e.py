@@ -1,3 +1,4 @@
+import re
 """크롬 자동 테스트(가짜 모델). 먼저 tests/setup_vend.sh. 실행: python tests/e2e.py"""
 import asyncio, os, json, pathlib, zipfile
 from playwright.async_api import async_playwright
@@ -24,7 +25,7 @@ async def main():
     await pg.wait_for_function("/\\d/.test(document.getElementById('pts').textContent)", timeout=90000)
     print('1 pts:', await pg.text_content('#pts'), '|', await pg.text_content('#mtext'))
     print('1c 기본 형식:', await pg.evaluate("[...document.querySelectorAll('#fmt .on')].map(b=>b.textContent)"), '|', await pg.text_content('#nmEx'))
-    await pg.click('#fmt [data-f=fPsj]'); await pg.click('#fmt [data-f=fPng]'); await pg.eval_on_selector('#k_suffix', "(e)=>{e.value='_vm';e.dispatchEvent(new Event('input'))}")   # 아래 시험은 예전 기본(SVG·PNG, _vm) 기준
+    await pg.click('#fmt [data-f=fPsj]'); await pg.click('#fmt [data-f=fAi]'); await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPng]'); await pg.eval_on_selector('#k_suffix', "(e)=>{e.value='_vm';e.dispatchEvent(new Event('input'))}")   # 아래 시험은 예전 기본(SVG·PNG, _vm) 기준
     await pg.screenshot(path=OUT('1_line.png'))
     await pg.eval_on_selector('#k_target', "(e)=>{e.value='40';e.dispatchEvent(new Event('input'))}"); await pg.wait_for_timeout(500)
     print('1b target 40:', await pg.text_content('#pts'))
@@ -70,6 +71,12 @@ async def main():
     src = open(T / 'person.jpg', 'rb').read(); out = open(OUT('ps.jpg'), 'rb').read()
     print('ps jpg:', dl.suggested_filename, im.size, sorted(ps), [ps[k][:12] for k in sorted(ps)][:0], '| 이미지 데이터 그대로:', out[out.index(b'\xff\xda'):] == src[src.index(b'\xff\xda'):])
     await pg.click('#fmt [data-f=fPsj]'); await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPng]'); dls.clear()
+    # AI: 켜면 .ai(PDF 호환) 저장 → 페이지 크기 = 사진, 그림 확인
+    await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPng]'); await pg.click('#fmt [data-f=fAi]')
+    async with pg.expect_download() as d: await pg.click('#sOne')
+    dl = await d.value; await dl.save_as(OUT('a.ai')); ai = open(OUT('a.ai'), 'rb').read()
+    print('ai:', dl.suggested_filename, len(ai), ai[:8], re.search(rb'/MediaBox \[[^\]]*\]', ai).group().decode(), '| 사진', Image.open(T / 'person.jpg').size)
+    await pg.click('#fmt [data-f=fAi]'); await pg.click('#fmt [data-f=fSvg]'); await pg.click('#fmt [data-f=fPng]'); dls.clear()
     # 되돌리기: 슬라이더 3번 변경 → Ctrl+Z 3번 → 처음 값, Ctrl+Shift+Z → 다시
     v0 = await pg.input_value('#k_thr')
     for v in ['0.3', '0.4', '0.6']:
