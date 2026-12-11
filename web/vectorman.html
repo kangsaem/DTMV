@@ -194,7 +194,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     </div>
   </aside>
   <section id="mid">
-    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.4</span></div>
+    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.5</span></div>
     <div id="stage">
       <canvas id="cv"></canvas>
       <div id="empty">사진을 끌어다 놓기</div>
@@ -576,7 +576,7 @@ const Core = (() => {
     }
     return { ...r, tol: o.simplify * m, mult: m };
   }
-  // 전체: 확률 마스크(0..1, w×h) → {d, nodes, paths, anchors, tol, bin, cut}
+  // 전체: 확률 마스크(0..1, w×h) → {d, nodes, paths, anchors, tol, bin(벡터용), mbin(비트맵용 · 확장·축소 전), cut}
   // o: threshold, smooth, simplify(허용 오차 px), curve, corner, target, merge(0~1, 0=끔), alloc(0~1), tension(−0.3~0.3),
   //    zg({gw,gh,tol,ten} 브러시로 찍은 값 격자, tol 0 = 없음), speck, hole, people, offset, cut, scale
   function vectorize(prob, w, h, o) {
@@ -584,8 +584,9 @@ const Core = (() => {
     let bin = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) bin[i] = b[i] >= o.threshold ? 1 : 0;
     cleanup(bin, w, h, o);
+    const mbin = o.offset ? Uint8Array.from(bin) : bin;   // 비트맵(PNG·마스크)용 = 확장·축소 전 (확장·축소는 벡터 전용)
     bin = offset(bin, w, h, o.offset || 0);
-    const r = { ...outline(bin, w, h, o), bin, cut: '' };
+    const r = { ...outline(bin, w, h, o), bin, mbin, cut: '' };
     if (o.cut > 0) {
       const c = offset(cleanup(Uint8Array.from(bin), w, h, { speck: 0, people: 0, hole: Infinity }), w, h, o.cut);
       r.cut = outline(c, w, h, { ...o, corner: 0, target: 0, alloc: 0, zg: null, tension: 0, simplify: Math.max(o.simplify, 1) }).d;
@@ -755,7 +756,7 @@ const GROUPS = [
   ['경계', [
     { k: 'res', l: '작업 해상도', t: 'select', d: '2048', o: [['1024', '1024px'], ['2048', '2048px'], ['3072', '3072px']], tip: '벡터 계산 해상도. 높을수록 정밀·느림' },
     { k: 'thr', l: '경계 기준', t: 'range', min: .05, max: .95, s: .05, d: .5, f: 2, tip: '낮추면 잔머리·반투명 부분까지 포함, 높이면 안쪽을 땀' },
-    { k: 'offset', l: '확장·축소', t: 'range', min: -10, max: 10, s: 1, d: 0, u: 'px', tip: '벡터를 바깥(+)·안쪽(−)으로 이동 (원본 픽셀)' },
+    { k: 'offset', l: '확장·축소', t: 'range', min: -10, max: 10, s: 1, d: 0, u: 'px', tip: '벡터만 바깥(+)·안쪽(−)으로 이동 (원본 픽셀 · PNG·마스크는 그대로 부드러운 외곽)' },
     { k: 'feather', l: '페더', t: 'range', min: 0, max: 10, s: 1, d: 1, u: 'px', tip: 'PNG·마스크 경계를 흐리는 정도' },
   ]],
   ['곡선', [
@@ -988,7 +989,7 @@ $('presetPane').onclick = async e => {
   } else if (a.dataset.a === 'reset') { applyPreset(BUILTIN[0]); drawPList(); }
   else if (a.dataset.a === 'exp') {
     if (!userPresets.length) { popup('내보낼 사용자 프리셋이 없습니다.', [['ok', '확인']]); return; }
-    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.4', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
+    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.5', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
   } else if (a.dataset.a === 'imp') $('fpreset').click();
 };
 function savePresets() { if (!store.set('vman.presets', userPresets)) popup('이 브라우저에 저장하지 못했습니다.\n내보내기로 파일에 백업하세요.', [['ok', '확인']]); }
@@ -1154,9 +1155,9 @@ function probAt(mask, w, h) {
   return p;
 }
 // 최종 알파: 확장·축소 0이면 모델 소프트 마스크 × 정리된 영역 주변, 아니면 외곽선 영역. 가장자리 흐림 적용
-function alphaOf(prob, bin, w, h, scale) {
+function alphaOf(prob, bin, w, h, scale) {   // 비트맵 = 항상 부드러운 확률값(정리된 영역 근처만) · 확장·축소는 벡터 전용(v0.9.5)
   const near = Core.blur(Float32Array.from(bin), w, h, 2), a = new Float32Array(w * h);
-  for (let i = 0; i < a.length; i++) a[i] = S.offset ? bin[i] : near[i] > 0.01 ? prob[i] : 0;
+  for (let i = 0; i < a.length; i++) a[i] = near[i] > 0.01 ? prob[i] : 0;
   const fr = Math.round(S.feather / scale), b = fr > 0 ? Core.blur(a, w, h, fr) : a, o = new Uint8ClampedArray(w * h);
   for (let i = 0; i < o.length; i++) o[i] = Math.round(b[i] * 255);
   return o;
@@ -1194,7 +1195,7 @@ const fpath = (it, kind) => (S.subdir ? SUB[kind] + '/' : '') + fname(it, kind);
 async function renderFiles(it, bmp) {
   const W = bmp.width, H = bmp.height, [ww, wh] = workSize(W, H), sc = W / ww;
   const prob = probAt(it.mask, ww, wh), r = Core.vectorize(prob, ww, wh, opts(sc, it));
-  const al = alphaOf(prob, r.bin, ww, wh, sc), k = +S.pngScale, PW = Math.max(1, Math.round(W * k)), PH = Math.max(1, Math.round(H * k));
+  const al = alphaOf(prob, r.mbin || r.bin, ww, wh, sc), k = +S.pngScale, PW = Math.max(1, Math.round(W * k)), PH = Math.max(1, Math.round(H * k));
   const cut = new OffscreenCanvas(PW, PH), g = cut.getContext('2d');
   g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, PW, PH); g.globalCompositeOperation = 'destination-in'; g.drawImage(alphaCanvas(al, ww, wh), 0, 0, PW, PH);
   const mk = new OffscreenCanvas(PW, PH), g2 = mk.getContext('2d');
@@ -1356,7 +1357,7 @@ function draw() {
     if (tool !== 'view') drawZones(g);
     g.restore(); drawCursor(g); return;
   }
-  if (!cur.alpha) cur.alpha = alphaOf(cur.prob, res.bin, cur.ww, cur.wh, W / cur.ww);
+  if (!cur.alpha) cur.alpha = alphaOf(cur.prob, res.mbin || res.bin, cur.ww, cur.wh, W / cur.ww);
   if (view === 'cut') {   // 투명 부분 = 배경색 (기본 체크무늬)
     paperBg('check');
     const c = new OffscreenCanvas(cur.ww, cur.wh), cg = c.getContext('2d');

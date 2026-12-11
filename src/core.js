@@ -315,7 +315,7 @@ const Core = (() => {
     }
     return { ...r, tol: o.simplify * m, mult: m };
   }
-  // 전체: 확률 마스크(0..1, w×h) → {d, nodes, paths, anchors, tol, bin, cut}
+  // 전체: 확률 마스크(0..1, w×h) → {d, nodes, paths, anchors, tol, bin(벡터용), mbin(비트맵용 · 확장·축소 전), cut}
   // o: threshold, smooth, simplify(허용 오차 px), curve, corner, target, merge(0~1, 0=끔), alloc(0~1), tension(−0.3~0.3),
   //    zg({gw,gh,tol,ten} 브러시로 찍은 값 격자, tol 0 = 없음), speck, hole, people, offset, cut, scale
   function vectorize(prob, w, h, o) {
@@ -323,8 +323,9 @@ const Core = (() => {
     let bin = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) bin[i] = b[i] >= o.threshold ? 1 : 0;
     cleanup(bin, w, h, o);
+    const mbin = o.offset ? Uint8Array.from(bin) : bin;   // 비트맵(PNG·마스크)용 = 확장·축소 전 (확장·축소는 벡터 전용)
     bin = offset(bin, w, h, o.offset || 0);
-    const r = { ...outline(bin, w, h, o), bin, cut: '' };
+    const r = { ...outline(bin, w, h, o), bin, mbin, cut: '' };
     if (o.cut > 0) {
       const c = offset(cleanup(Uint8Array.from(bin), w, h, { speck: 0, people: 0, hole: Infinity }), w, h, o.cut);
       r.cut = outline(c, w, h, { ...o, corner: 0, target: 0, alloc: 0, zg: null, tension: 0, simplify: Math.max(o.simplify, 1) }).d;

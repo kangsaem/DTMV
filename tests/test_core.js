@@ -57,3 +57,11 @@ fs.writeFileSync(__dirname + '/out_core.svg', `<svg xmlns="http://www.w3.org/200
   fs.writeFileSync(__dirname + '/out_core.ai', b);
   console.log('ok · AI', b.length, 'bytes');
 }
+// 확장·축소 = 벡터 전용: mbin(비트맵용)은 offset 과 무관 (v0.9.5)
+{
+  const a0 = run({ people: 1 }), a5 = run({ people: 1, offset: 5 }), an = run({ people: 1, offset: -5 });
+  const sum = x => x.reduce((s, v) => s + v, 0);
+  assert(sum(a5.bin) > sum(a0.bin) && sum(an.bin) < sum(a0.bin), '벡터용 bin 은 확장·축소 반영');
+  assert(sum(a5.mbin) === sum(a0.mbin) && sum(an.mbin) === sum(a0.mbin), '비트맵용 mbin 은 확장·축소 무관');
+  console.log('ok · 확장·축소 = 벡터 전용');
+}
