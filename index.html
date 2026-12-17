@@ -128,6 +128,7 @@ body{grid-template-rows:minmax(0,1fr)}
 .it img{width:54px;height:40px;object-fit:cover;border:1px solid #444;flex:none;background:#111;margin:0}
 .it b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .it small{display:block;font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.it.sel small{color:#cfd8e6}.it small.err{color:#ff7b7b}
+.it.fail{box-shadow:inset 0 0 0 1px #e5484d;color:#ff7b7b}.it.fail.sel{box-shadow:inset 3px 0 0 #e5484d,inset 0 0 0 1px #e5484d}.it.fail small,.it.fail.sel small{color:#ff7b7b}
 #side .res{flex:none;padding:10px 10px 10px;border-top:1px solid var(--line)}
 #side .res .big{margin-top:0}#side .res .stat{margin-bottom:12px}
 #side .res .btns{margin-bottom:0}
@@ -194,7 +195,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     </div>
   </aside>
   <section id="mid">
-    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.5</span></div>
+    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.6</span></div>
     <div id="stage">
       <canvas id="cv"></canvas>
       <div id="empty">사진을 끌어다 놓기</div>
@@ -989,7 +990,7 @@ $('presetPane').onclick = async e => {
   } else if (a.dataset.a === 'reset') { applyPreset(BUILTIN[0]); drawPList(); }
   else if (a.dataset.a === 'exp') {
     if (!userPresets.length) { popup('내보낼 사용자 프리셋이 없습니다.', [['ok', '확인']]); return; }
-    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.5', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
+    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.6', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
   } else if (a.dataset.a === 'imp') $('fpreset').click();
 };
 function savePresets() { if (!store.set('vman.presets', userPresets)) popup('이 브라우저에 저장하지 못했습니다.\n내보내기로 파일에 백업하세요.', [['ok', '확인']]); }
@@ -1234,7 +1235,7 @@ async function thumb(it) {
     it.url = c.toDataURL('image/jpeg', 0.8); drawList(); } catch (e) {}
 }
 function drawList() {
-  $('list').innerHTML = items.map((it, i) => `<div class="it${i === sel ? ' sel' : ''}" data-i="${i}"><img src="${it.url || 'data:,'}" alt=""><div style="min-width:0"><b></b><small class="${it.cls}"></small></div></div>`).join('');
+  $('list').innerHTML = items.map((it, i) => `<div class="it${i === sel ? ' sel' : ''}${it.fail ? ' fail' : ''}" data-i="${i}"><img src="${it.url || 'data:,'}" alt=""><div style="min-width:0"><b></b><small class="${it.cls}"></small></div></div>`).join('');
   $('fcount').textContent = items.length; crumb();
   [...$('list').children].forEach((el, i) => { el.querySelector('b').textContent = items[i].name; el.querySelector('small').textContent = items[i].st; });
   const has = items.length > 0;
@@ -1242,6 +1243,14 @@ function drawList() {
   $('empty').style.display = has ? 'none' : 'grid';
 }
 function setSt(it, st, cls) { it.st = st; it.cls = cls || ''; drawList(); }
+// 인식 실패(v0.9.6, 표시만): 인물 면적 0.5% 미만(처리 직후, 경계값 기준) 또는 벡터 패스 0개(미리보기 계산 때)
+const FAIL_AREA = 0.005;
+function maskArea(mask) { const t = S.thr * 255; let n = 0; for (let i = 0; i < mask.length; i++) if (mask[i] > t) n++; return n / mask.length; }
+function markFail(it) {
+  const f = it.area < FAIL_AREA || !!it.noPath;
+  if (f === !!it.fail && it.st === (f ? '인식 실패' : it.okSt)) return;
+  it.fail = f; if (f) setSt(it, '인식 실패', 'err'); else setSt(it, it.okSt, 'ok');
+}
 let queue = Promise.resolve();
 function process(i) {
   const it = items[i]; if (it.mask) return Promise.resolve();
@@ -1252,7 +1261,7 @@ async function doProcess(it) {
   if (it.mask) return;
   setSt(it, '처리 중…');
   const t = performance.now();
-  try { const bmp = await createImageBitmap(it.file); it.mask = await infer(bmp); bmp.close(); setSt(it, '완료 · ' + ((performance.now() - t) / 1000).toFixed(1) + '초', 'ok'); }
+  try { const bmp = await createImageBitmap(it.file); it.mask = await infer(bmp); bmp.close(); it.area = maskArea(it.mask); it.okSt = '완료 · ' + ((performance.now() - t) / 1000).toFixed(1) + '초'; it.fail = null; markFail(it); }
   catch (e) { console.error(e); setSt(it, '오류: ' + (e.message || e), 'err'); throw e; }
 }
 function removeItem(i) {   // 목록에서 빼기(파일은 그대로). 되돌리기 항목 반환
@@ -1286,6 +1295,7 @@ function update() {
   res.path = new Path2D(res.d); res.cutPath = res.cut ? new Path2D(res.cut) : null; cur.alpha = null;
   showStats(res.nodes.toLocaleString(), res.paths, res.tol.toFixed(1) + 'px' + (S.target && res.tol > S.simplify ? ' 자동' : ''), `${W}×${H}`, (performance.now() - t).toFixed(0) + 'ms');
   $('sOne').disabled = false; nameEx();
+  if (!!cur.it.noPath !== (res.paths === 0)) { cur.it.noPath = res.paths === 0; markFail(cur.it); }
   draw();
 }
 function showStats(n, p, tol, size, ms) {
@@ -1565,6 +1575,7 @@ async function runAll() {
   for (let i = 0; i < items.length; i++) { if (!items[i].mask) { busy(`처리 중 ${i + 1} / ${items.length}`); try { await process(i); } catch (e) {} } }
   busy(''); drawList(); if (sel >= 0) update();
   if (S.autoSave) { const done = items.filter(i => i.mask); if (done.length) await saveFiles(done, dir); }
+  const nf = items.filter(i => i.fail).length; if (nf) flash(`${nf}장 인식 실패`);
 }
 
 /* ================= 이벤트 ================= */
