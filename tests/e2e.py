@@ -175,6 +175,21 @@ async def main():
     x2 = await pg.evaluate('__vw.ox')
     await pg.keyboard.press('0'); z3 = await pg.text_content('#zlab'); vw3 = await pg.evaluate("[__vw.ox,__vw.oy,__vw.s]")
     print('16 zoom: 휠', z1, '커서 아래 고정', round(ip0[0],1), '→', round(ip1[0],1), '| + →', z2, '| 가운데 드래그 Δ', round(x1-x0), '| 스페이스 드래그 Δ', round(x2-x1), '| 0 →', z3, '맞춤 복귀', [round(a-b,2) for a,b in zip(vw3,vw0)])
+    # 18 v0.9.6 인식 실패 표시: 파랑 사진(가짜 모델 = 빈 마스크) → 목록 빨강 '인식 실패' + 전체 처리 후 'N장 인식 실패'
+    from PIL import Image as _I
+    _I.new('RGB', (320, 240), (20, 40, 220)).save(OUT('blue.jpg'))
+    await pg.eval_on_selector('#k_autoSave', "(e)=>{e.checked=false;e.dispatchEvent(new Event('input'))}")
+    await pg.set_input_files('#fin', [OUT('blue.jpg')]); await pg.wait_for_timeout(300)
+    await pg.evaluate("window.__bz=[];new MutationObserver(()=>window.__bz.push(document.getElementById('busy').textContent)).observe(document.getElementById('busy'),{childList:true,characterData:true,subtree:true})")
+    await pg.click('#runAll')
+    await pg.wait_for_function("[...document.querySelectorAll('.it')].some(e=>e.querySelector('b').textContent.startsWith('.out_blue'))&&[...document.querySelectorAll('.it small')].every(s=>!s.textContent.startsWith('처리'))", timeout=90000)
+    await pg.wait_for_timeout(300)
+    fl = await pg.evaluate("[...document.querySelectorAll('.it')].map(e=>[e.querySelector('b').textContent,e.classList.contains('fail'),e.querySelector('small').textContent,getComputedStyle(e.querySelector('small')).color,getComputedStyle(e).boxShadow])")
+    bad = [x for x in fl if x[1]]; good = [x for x in fl if x[0] == 'person.jpg']
+    print('18 fail:', bad, '| person 정상:', all(not x[1] for x in good), '| flash:', [t for t in await pg.evaluate('window.__bz') if '인식 실패' in t])
+    await pg.click('.it.fail'); await pg.wait_for_timeout(600)
+    print('18b 선택:', await pg.text_content('#pts'), '| 패스', await pg.text_content('#stPaths'), '|', await pg.evaluate("document.querySelector('.it.sel').className"), await pg.text_content('.it.sel small'))
+    await pg.screenshot(path=OUT('11_fail.png'))
     # 새로고침 후 마지막 설정 기억
     await pg.reload(); await pg.wait_for_timeout(500)
     print('8 reload:', await pg.text_content('#presetBtn'), await pg.input_value('#k_cut'))
