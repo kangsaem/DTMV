@@ -75,7 +75,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:15px;border-radius:0;backgr
 #stage{position:relative;overflow:hidden;background:radial-gradient(var(--dot) 1px,transparent 1.2px) 0 0/14px 14px,var(--desk)}
 #stage.drag{box-shadow:inset 0 0 0 3px var(--edge)}
 #cv{position:absolute;inset:0;width:100%;height:100%}
-#cv.paint{cursor:none}#cv.pan,#cv.pan.paint{cursor:grab}#cv.panning{cursor:grabbing!important}#zlab{min-width:58px}
+#cv.paint{cursor:none}#cv.paint.pick{cursor:crosshair}#cv.pan,#cv.pan.paint{cursor:grab}#cv.panning{cursor:grabbing!important}#zlab{min-width:58px}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#8a857e;font-size:15px;pointer-events:none}
 #busy{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(38,38,38,.92);color:var(--ink);border:1px solid #555;padding:5px 12px;font-size:12px;display:none;z-index:3}
 #hv{position:absolute;pointer-events:none;background:rgba(38,38,38,.92);border:1px solid #555;padding:2px 7px;font-size:11px;display:none;white-space:nowrap}
@@ -1102,7 +1102,8 @@ function setTool(t) {
   [...$('tools').querySelectorAll('[data-t]')].forEach(b => b.classList.toggle('on', b.dataset.t === t));
   [...$('tools').querySelectorAll('[data-m]')].forEach(b => b.classList.toggle('on', t === '1' && b.dataset.m === bmode));
   $('tools').querySelector('[data-t="1"]').textContent = '브러시 ' + (bmode === '+' ? '+' : '−');
-  $('cv').classList.toggle('paint', t !== 'view'); if (t !== 'view' && view !== 'line' && view !== 'vmask') setView('line'); else draw();   // 칠하기는 벡터·벡터 마스크 보기에서
+  $('cv').classList.toggle('paint', t !== 'view'); $('cv').classList.toggle('pick', t === 'pick');   // 사람 지정 = 십자 커서(v0.9.8)
+  if (t !== 'view' && view !== 'line' && view !== 'vmask') setView('line'); else draw();   // 칠하기는 벡터·벡터 마스크 보기에서
   crumb();
 }
 $('tools').onclick = e => {

@@ -212,6 +212,8 @@ async def main():
     p0 = await pg.text_content('#pts'); a0 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)")
     await pg.keyboard.press('p'); bb = await (await pg.query_selector('#cv')).bounding_box()
     v = await pg.evaluate('[__vw.ox,__vw.oy,__vw.s,__cur().bmp.width,__cur().bmp.height]')
+    print('20a 커서: 사람 지정', await pg.evaluate("getComputedStyle(document.getElementById('cv')).cursor"), end=' | '); await pg.keyboard.press('b'); print('브러시', await pg.evaluate("getComputedStyle(document.getElementById('cv')).cursor"), end=' | '); await pg.keyboard.press('p')
+    await pg.keyboard.down(' '); print('스페이스', await pg.evaluate("getComputedStyle(document.getElementById('cv')).cursor")); await pg.keyboard.up(' ')
     X = lambda fx: bb['x'] + v[0] + v[2] * v[3] * fx; Y = lambda fy: bb['y'] + v[1] + v[2] * v[4] * fy
     await pg.mouse.move(X(.05), Y(.02)); await pg.mouse.down(); await pg.mouse.move(X(.5), Y(.5), steps=5); await pg.mouse.up()
     await pg.wait_for_function("__cur().it.pick && __cur().it.pick.lo && !document.getElementById('busy').textContent", timeout=120000); await pg.wait_for_timeout(500)
