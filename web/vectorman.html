@@ -145,6 +145,7 @@ body{grid-template-rows:minmax(0,1fr)}
 main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
 @media(min-width:2400px){main{grid-template-columns:72px 360px minmax(0,1fr) 400px}}
 @media(max-width:1400px){main{grid-template-columns:56px 290px minmax(0,1fr) 300px}.hide-sm{display:none!important}#bot .lbl{display:none}#pvBox{width:210px}#bot .seg button{padding:0 8px}#zlab{min-width:48px}#bot{gap:4px}#bot .sep{margin:0 2px}}
+@media(max-width:1700px){#tools .lbl{display:none}#mid{grid-template-rows:26px minmax(0,1fr) auto}#bot{flex-wrap:wrap;row-gap:4px;padding:6px 10px;min-height:48px}}   /* v0.9.7: 아래 줄이 넘치면 두 줄 */
 #ctx{position:fixed;z-index:15;display:none;background:#262626;border:1px solid #555;padding:3px;min-width:150px}
 #ctx button{display:flex;justify-content:space-between;width:100%;background:none;border:0;text-align:left;height:26px;font-size:12px}
 #ctx button:hover{background:var(--blue)}#ctx small{color:var(--sub)}
@@ -195,7 +196,7 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     </div>
   </aside>
   <section id="mid">
-    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.6</span></div>
+    <div id="topline"><b id="cname">사진 없음</b><span id="cinfo"></span><span id="ckey"></span><span class="grow"></span><span class="ver">Vector Man v0.9.7</span></div>
     <div id="stage">
       <canvas id="cv"></canvas>
       <div id="empty">사진을 끌어다 놓기</div>
@@ -223,6 +224,11 @@ main{grid-template-columns:64px 330px minmax(0,1fr) 360px}
     <button data-m="+" class="b" title="점 많이: 칠한 곳 허용 오차를 줄임">+</button>
     <button data-t="0" class="b" title="지우개 (E) · 칠한 곳을 전체 값으로">지우개</button>
     <button id="zclear" class="b" title="칠한 영역 표시만 모두 지우기 · 브러시로 바꾼 결과는 그대로 (결과를 없애려면 지우개)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2"/><path d="M8 8l8 8M16 8l-8 8"/></svg><span class="lbl">전체 지우기</span></button>
+    <span class="sep"></span>
+    <button data-t="pick" class="b" title="사람 지정 (P) · 드래그 = 따낼 사람을 박스로 · 클릭 = 이 부분 포함 · Alt·오른쪽 클릭 = 이 부분 제외 (여러 명이 붙어 있을 때 한 명만)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="2.5" width="19" height="19" stroke-dasharray="3 2"/><circle cx="12" cy="9" r="3"/><path d="M6.5 19c.7-3.3 2.9-5 5.5-5s4.8 1.7 5.5 5"/></svg><span class="lbl">사람 지정</span></button>
+    <button data-t="es" class="b" title="빼기 브러시 · 칠한 곳을 결과에서 뺌"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></svg><span class="lbl">빼기</span></button>
+    <button data-t="ea" class="b" title="더하기 브러시 · 칠한 곳은 사람 지정·빼기를 무시하고 원래 인식 결과로 되살림 (모델이 못 잡은 곳은 못 더함)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8M12 8v8"/></svg><span class="lbl">더하기</span></button>
+    <button id="pclear" class="b" title="이 사진의 사람 지정·빼기·더하기 모두 해제 (Ctrl+Z 복구)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.8-4 3.4-6 6.5-6s5.7 2 6.5 6"/><path d="M16 3l6 6M22 3l-6 6"/></svg></button>
   </div>
       <span class="sep"></span>
       <div id="zoom" class="seg">
@@ -757,6 +763,7 @@ const GROUPS = [
   ['경계', [
     { k: 'res', l: '작업 해상도', t: 'select', d: '2048', o: [['1024', '1024px'], ['2048', '2048px'], ['3072', '3072px']], tip: '벡터 계산 해상도. 높을수록 정밀·느림' },
     { k: 'thr', l: '경계 기준', t: 'range', min: .05, max: .95, s: .05, d: .5, f: 2, tip: '낮추면 잔머리·반투명 부분까지 포함, 높이면 안쪽을 땀' },
+    { k: 'pickPad', l: '지정 여유', t: 'range', min: 0, max: 40, s: 1, d: 8, u: 'px', tip: '[사람 지정] 영역 밖으로 얼마나 더 살릴지(원본 px). 지정 영역은 거칠어서, 머리카락 같은 세밀한 외곽은 인물 모델 결과를 씀. 크면 옆 사람이 조금 붙고, 작으면 외곽이 깎임' },
     { k: 'offset', l: '확장·축소', t: 'range', min: -10, max: 10, s: 1, d: 0, u: 'px', tip: '벡터만 바깥(+)·안쪽(−)으로 이동 (원본 픽셀 · PNG·마스크는 그대로 부드러운 외곽)' },
     { k: 'feather', l: '페더', t: 'range', min: 0, max: 10, s: 1, d: 1, u: 'px', tip: 'PNG·마스크 경계를 흐리는 정도' },
   ]],
@@ -862,6 +869,12 @@ function swap(e, to) {   // e 를 적용하고, 되돌릴 반대 항목을 to �
   else if (e.k === 'b') { to.push(brushSnap(e.it)); e.it.zg.tol.set(e.tol); e.it.zg.ten.set(e.ten); e.it.zg.show.set(e.show); zgCount(e.it); e.it.zcDirty = true; if (cur && cur.it === e.it) update(); }
   else if (e.k === 'd') { to.push({ k: 'a', it: e.it }); items.splice(Math.min(e.i, items.length), 0, e.it); if (sel >= e.i) sel++; drawList(); select(items.indexOf(e.it)); }   // 삭제 되돌리기
   else if (e.k === 'a') { const i = items.indexOf(e.it); if (i >= 0) to.push(removeItem(i)); }
+  else if (e.k === 'p') { to.push(pickSnap(e.it)); pickRestore(e); }
+  else if (e.k === 'D') {   // 여러 장 삭제 되돌리기
+    for (const x of e.list) items.splice(Math.min(x.i, items.length), 0, x.it);
+    to.push({ k: 'A', its: e.list.map(x => x.it) }); selSet = new Set(e.list.map(x => x.it)); select(items.indexOf(e.list[0].it), true);
+  }
+  else if (e.k === 'A') to.push(removeMany(e.its));
 }
 function undo() { commitHist(); if (!hist.length) return flash('되돌릴 것 없음'); swap(hist.pop(), fut); flash(`되돌리기 · 남은 ${hist.length}`); }
 function redo() { commitHist(); if (!fut.length) return flash('다시 할 것 없음'); swap(fut.pop(), hist); flash(`다시 실행 · 남은 ${fut.length}`); }
@@ -993,7 +1006,7 @@ $('presetPane').onclick = async e => {
   } else if (a.dataset.a === 'reset') { applyPreset(BUILTIN[0]); drawPList(); }
   else if (a.dataset.a === 'exp') {
     if (!userPresets.length) { popup('내보낼 사용자 프리셋이 없습니다.', [['ok', '확인']]); return; }
-    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.6', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
+    save(new Blob([JSON.stringify({ app: 'vectorman', version: '0.9.7', presets: userPresets.map(p => ({ name: p.name, values: p.v })) }, null, 2)], { type: 'application/json' }), 'vectorman_presets.json');
   } else if (a.dataset.a === 'imp') $('fpreset').click();
 };
 function savePresets() { if (!store.set('vman.presets', userPresets)) popup('이 브라우저에 저장하지 못했습니다.\n내보내기로 파일에 백업하세요.', [['ok', '확인']]); }
@@ -1158,6 +1171,106 @@ function probAt(mask, w, h) {
   for (let i = 0; i < p.length; i++) p[i] = d[i * 4] / 255;
   return p;
 }
+/* ================= 사람 지정 (MobileSAM, v0.9.7) · 빼기·더하기 ================= */
+// it.pick = {box:[x0,y0,x1,y1]|null, pts:[[x,y,라벨 1 포함/0 제외]], lo: 256×256 로짓, w, h(1024 기준 사진 크기)} · it.ed = Int8 격자(긴 변 1024, −1 빼기 · +1 더하기)
+const SAM_URL = /^https?:$/.test(location.protocol) ? '/assets/sam/' : 'https://vm.scubob.com/assets/sam/';
+let samS = null, samP = null; const samLRU = [];
+async function fetchCached(url, label) {
+  let cache = null;
+  try { cache = await caches.open('vman-model-v1'); const hit = await cache.match(url); if (hit) return await hit.arrayBuffer(); } catch (e) { cache = null; }
+  const r = await fetch(url); if (!r.ok) throw new Error(label + ' 모델을 받지 못했습니다 (' + r.status + ')');
+  const buf = await r.arrayBuffer();
+  if (cache) { try { await cache.put(url, new Response(buf)); } catch (e) {} }
+  return buf;
+}
+function samLoad() {
+  if (samS) return Promise.resolve(samS);
+  if (!samP) samP = (async () => {
+    if (PC) return (samS = { pc: true });
+    if (typeof ort === 'undefined') throw new Error('브라우저 엔진(ONNX Runtime)이 없습니다');
+    busy('사람 지정 모델 받는 중 (처음 한 번, 약 44MB)…');
+    const [e, d] = await Promise.all([fetchCached(SAM_URL + 'sam_encoder.onnx', '사람 지정'), fetchCached(SAM_URL + 'sam_decoder.onnx', '사람 지정')]);
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+    let enc = null;
+    if (await gpuOK()) { try { enc = await ort.InferenceSession.create(new Uint8Array(e), { executionProviders: ['webgpu'] }); } catch (er) { console.warn('SAM WebGPU 실패', er); } }
+    if (!enc) enc = await ort.InferenceSession.create(new Uint8Array(e), { executionProviders: ['wasm'] });
+    const dec = await ort.InferenceSession.create(new Uint8Array(d), { executionProviders: ['wasm'] });
+    return (samS = { enc, dec });
+  })().catch(e => { samP = null; throw e; });
+  return samP;
+}
+async function samEmbed(it) {   // 긴 변 1024 로 줄인 사진의 특징(사진마다 한 번, 최근 6장 기억)
+  if (it.samE) return it.samE;
+  const s = await samLoad(), bmp = await createImageBitmap(it.file), W = bmp.width, H = bmp.height, k = 1024 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k);
+  const c = new OffscreenCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close();
+  busy('사람 지정 준비 중…');
+  let E;
+  if (s.pc) {
+    const r = await fetch('/api/sam/embed', { method: 'POST', body: await c.convertToBlob({ type: 'image/png' }) });
+    if (!r.ok) { let m = r.status; try { m = (await r.json()).error; } catch (e) {} throw new Error(m); }
+    E = { id: r.headers.get('X-Sam-Id'), k, w, h };
+  } else {
+    const px = g.getImageData(0, 0, w, h).data, N = 1024 * 1024, x = new Float32Array(3 * N), mean = [123.675, 116.28, 103.53], sd = [58.395, 57.12, 57.375];
+    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) { const i = (y * w + xx) * 4, o = y * 1024 + xx; for (let ch = 0; ch < 3; ch++) x[ch * N + o] = (px[i + ch] - mean[ch]) / sd[ch]; }
+    const out = await s.enc.run({ image: new ort.Tensor('float32', x, [1, 3, 1024, 1024]) });
+    E = { emb: out.image_embeddings, k, w, h };
+  }
+  it.samE = E; samLRU.push(it); while (samLRU.length > 6) { const o = samLRU.shift(); if (o !== it && !samLRU.includes(o)) o.samE = null; }
+  return E;
+}
+async function samDecode(it, pts) {   // pts = [[x, y, 라벨]] 원본 px → 256×256 로짓
+  const E = await samEmbed(it), s = samS, co = new Float32Array(pts.length * 2), lb = new Float32Array(pts.length);
+  pts.forEach((p, i) => { co[2 * i] = p[0] * E.k; co[2 * i + 1] = p[1] * E.k; lb[i] = p[2]; });
+  let lo;
+  if (s.pc) {
+    const r = await fetch('/api/sam/mask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: E.id, coords: [...co], labels: [...lb] }) });
+    if (r.status === 410) { it.samE = null; return samDecode(it, pts); }   // 서버가 잊음 → 다시 준비
+    if (!r.ok) { let m = r.status; try { m = (await r.json()).error; } catch (e) {} throw new Error(m); }
+    lo = new Float32Array(await r.arrayBuffer());
+  } else {
+    const o = await s.dec.run({ image_embeddings: E.emb, point_coords: new ort.Tensor('float32', co, [1, pts.length, 2]), point_labels: new ort.Tensor('float32', lb, [1, pts.length]) });
+    lo = Float32Array.from(o.low_res_masks.data);
+  }
+  return { lo, w: E.w, h: E.h };
+}
+const pickSnap = it => ({ k: 'p', it, pick: it.pick ? { ...it.pick, box: it.pick.box && it.pick.box.slice(), pts: it.pick.pts.map(p => p.slice()) } : null, ed: it.ed ? { ...it.ed, v: it.ed.v.slice() } : null });
+function pickRestore(e) { e.it.pick = e.pick; e.it.ed = e.ed; e.it.pv = (e.it.pv || 0) + 1; e.it.edDirty = true; if (cur && cur.it === e.it) update(); }
+async function samApply(it) {   // 박스·점이 바뀌면 다시 계산
+  const p = it.pick;
+  if (!p || (!p.box && !p.pts.length)) { it.pick = null; it.pv = (it.pv || 0) + 1; update(); return; }
+  const pts = [...(p.box ? [[p.box[0], p.box[1], 2], [p.box[2], p.box[3], 3]] : []), ...p.pts];
+  if (!p.box) pts.push([0, 0, -1]);   // 박스 없으면 빈 점 하나(SAM 규칙)
+  try { Object.assign(p, await samDecode(it, pts)); }
+  catch (e) { busy(''); console.error(e); popup('사람 지정 실패: ' + (e.message || e), [['ok', '확인']]); return; }
+  busy(''); it.pv = (it.pv || 0) + 1; if (cur && cur.it === it) update();
+}
+function keepAt(it, ww, wh, sc) {   // 지정 영역(로짓 > 0) + 여유만큼 넓힘 → 0/1
+  const p = it.pick; if (!p || !p.lo) return null;
+  const c = new OffscreenCanvas(256, 256), g = c.getContext('2d'), id = g.createImageData(256, 256);
+  for (let i = 0; i < 65536; i++) { const v = Math.max(0, Math.min(255, 128 + p.lo[i] * 16)); id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+  g.putImageData(id, 0, 0);
+  const o = new OffscreenCanvas(ww, wh), go = o.getContext('2d'); go.imageSmoothingEnabled = true; go.imageSmoothingQuality = 'high';
+  go.drawImage(c, 0, 0, p.w / 4, p.h / 4, 0, 0, ww, wh);
+  const d = go.getImageData(0, 0, ww, wh).data, b = new Float32Array(ww * wh);
+  for (let i = 0; i < b.length; i++) b[i] = d[i * 4] >= 128 ? 1 : 0;
+  const r = Math.round(S.pickPad / sc / 2), k = r >= 1 ? Core.blur(b, ww, wh, r) : b, out = new Uint8Array(ww * wh);
+  for (let i = 0; i < out.length; i++) out[i] = k[i] > 0.02 ? 1 : 0;
+  return out;
+}
+function ensureEd(it, W, H) { if (!it.ed) { const k = 1024 / Math.max(W, H), gw = Math.max(1, Math.round(W * k)), gh = Math.max(1, Math.round(H * k)); it.ed = { gw, gh, v: new Int8Array(gw * gh) }; } return it.ed; }
+function probFor(it, ww, wh, sc) {   // 인물 모델 결과 × 사람 지정 · 빼기(0) · 더하기(원래 결과)
+  const raw = probAt(it.mask, ww, wh), keep = keepAt(it, ww, wh, sc), ed = it.ed && it.ed.v.some(v => v) ? it.ed : null;
+  if (!keep && !ed) return raw;
+  const p = new Float32Array(raw.length);
+  for (let y = 0, i = 0; y < wh; y++) {
+    const ro = ed ? Math.min(ed.gh - 1, Math.floor(y * ed.gh / wh)) * ed.gw : 0;
+    for (let x = 0; x < ww; x++, i++) {
+      const e = ed ? ed.v[ro + Math.min(ed.gw - 1, Math.floor(x * ed.gw / ww))] : 0;
+      p[i] = e > 0 ? raw[i] : e < 0 ? 0 : keep && !keep[i] ? 0 : raw[i];
+    }
+  }
+  return p;
+}
 // 최종 알파: 확장·축소 0이면 모델 소프트 마스크 × 정리된 영역 주변, 아니면 외곽선 영역. 가장자리 흐림 적용
 function alphaOf(prob, bin, w, h, scale) {   // 비트맵 = 항상 부드러운 확률값(정리된 영역 근처만) · 확장·축소는 벡터 전용(v0.9.5)
   const near = Core.blur(Float32Array.from(bin), w, h, 2), a = new Float32Array(w * h);
@@ -1198,7 +1311,7 @@ function fname(it, kind) {   // 앞 단어 + 원래 이름 + 뒤 단어 + 순번
 const fpath = (it, kind) => (S.subdir ? SUB[kind] + '/' : '') + fname(it, kind);
 async function renderFiles(it, bmp) {
   const W = bmp.width, H = bmp.height, [ww, wh] = workSize(W, H), sc = W / ww;
-  const prob = probAt(it.mask, ww, wh), r = Core.vectorize(prob, ww, wh, opts(sc, it));
+  const prob = probFor(it, ww, wh, sc), r = Core.vectorize(prob, ww, wh, opts(sc, it));
   const al = alphaOf(prob, r.mbin || r.bin, ww, wh, sc), k = +S.pngScale, PW = Math.max(1, Math.round(W * k)), PH = Math.max(1, Math.round(H * k));
   const cut = new OffscreenCanvas(PW, PH), g = cut.getContext('2d');
   g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, PW, PH); g.globalCompositeOperation = 'destination-in'; g.drawImage(alphaCanvas(al, ww, wh), 0, 0, PW, PH);
@@ -1225,6 +1338,8 @@ async function psJpeg(it, bmp, r, W, H) {
 
 /* ================= 목록 ================= */
 const items = []; let sel = -1, view = 'line', cur = null, res = null;
+let selSet = new Set(), anchor = -1;   // 여러 장 선택(v0.9.7): Ctrl = 하나씩 넣고 빼기 · Shift = 범위 · Ctrl+A = 전체
+const selList = () => { const l = items.filter(it => selSet.has(it)); return l.length ? l : cur ? [cur.it] : []; };
 const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|tiff?)$/i;
 const isImg = f => f.type ? f.type.startsWith('image/') : IMG_EXT.test(f.name);
 function addFiles(fs) {
@@ -1238,10 +1353,11 @@ async function thumb(it) {
     it.url = c.toDataURL('image/jpeg', 0.8); drawList(); } catch (e) {}
 }
 function drawList() {
-  $('list').innerHTML = items.map((it, i) => `<div class="it${i === sel ? ' sel' : ''}${it.fail ? ' fail' : ''}" data-i="${i}"><img src="${it.url || 'data:,'}" alt=""><div style="min-width:0"><b></b><small class="${it.cls}"></small></div></div>`).join('');
+  $('list').innerHTML = items.map((it, i) => `<div class="it${i === sel || selSet.has(it) ? ' sel' : ''}${it.fail ? ' fail' : ''}" data-i="${i}"><img src="${it.url || 'data:,'}" alt=""><div style="min-width:0"><b></b><small class="${it.cls}"></small></div></div>`).join('');
   $('fcount').textContent = items.length; crumb();
   [...$('list').children].forEach((el, i) => { el.querySelector('b').textContent = items[i].name; el.querySelector('small').textContent = items[i].st; });
   const has = items.length > 0;
+  const ns = items.filter(it => selSet.has(it)).length; $('sOne').textContent = ns > 1 ? `저장 (${ns})` : '저장'; if (ns > 1) $('sOne').disabled = false;
   $('runAll').disabled = !has; $('clear').disabled = !has; $('sAll').disabled = !items.some(i => i.mask);
   $('empty').style.display = has ? 'none' : 'grid';
 }
@@ -1268,16 +1384,28 @@ async function doProcess(it) {
   catch (e) { console.error(e); setSt(it, '오류: ' + (e.message || e), 'err'); throw e; }
 }
 function removeItem(i) {   // 목록에서 빼기(파일은 그대로). 되돌리기 항목 반환
-  const it = items[i]; items.splice(i, 1);
+  const it = items[i]; items.splice(i, 1); selSet.delete(it);
   if (cur && cur.it === it) { cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–'); $('sOne').disabled = true; crumb(); }
   if (sel > i) sel--; else if (sel === i) sel = -1;
   drawList();
   if (sel < 0 && items.length) select(Math.min(i, items.length - 1)); else draw();
   return { k: 'd', it, i };
 }
-function deleteSel() { if (sel < 0 || !items[sel]) return; const n = items[sel].name; pushHist(removeItem(sel)); flash(`'${n}' 목록에서 뺌 · Ctrl+Z로 복구`); }
-async function select(i) {
-  sel = i; drawList(); zm.z = 1; zm.x = zm.y = 0; zlab();
+function deleteSel() {
+  const l = items.filter(it => selSet.has(it));
+  if (l.length > 1) { pushHist(removeMany(l)); flash(`${l.length}장 목록에서 뺌 · Ctrl+Z로 복구`); return; }
+  if (sel < 0 || !items[sel]) return; const n = items[sel].name; pushHist(removeItem(sel)); flash(`'${n}' 목록에서 뺌 · Ctrl+Z로 복구`);
+}
+function removeMany(its) {   // 여러 장 빼기. 되돌리기 항목 반환
+  const ent = its.map(it => ({ it, i: items.indexOf(it) })).filter(x => x.i >= 0).sort((a, b) => a.i - b.i);
+  for (let k = ent.length - 1; k >= 0; k--) items.splice(ent[k].i, 1);
+  if (cur && its.includes(cur.it)) { cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–'); $('sOne').disabled = true; crumb(); }
+  selSet = new Set(); sel = cur ? items.indexOf(cur.it) : -1; drawList();
+  if (sel < 0 && items.length) select(Math.min(ent.length ? ent[0].i : 0, items.length - 1)); else draw();
+  return { k: 'D', list: ent };
+}
+async function select(i, keep) {   // keep = 여러 장 선택 유지
+  sel = i; if (!keep) { selSet = new Set(items[i] ? [items[i]] : []); anchor = i; } drawList(); zm.z = 1; zm.x = zm.y = 0; zlab();
   const it = items[i]; busy('불러오는 중…');
   if (cur && cur.bmp) cur.bmp.close();
   cur = { bmp: await createImageBitmap(it.file), it }; res = null; crumb();
@@ -1290,8 +1418,8 @@ async function select(i) {
 /* ================= 미리보기 ================= */
 function update() {
   if (!cur || !cur.it.mask) { draw(); return; }
-  const W = cur.bmp.width, H = cur.bmp.height, [ww, wh] = workSize(W, H), key = ww + 'x' + wh;
-  if (cur.key !== key) { cur.prob = probAt(cur.it.mask, ww, wh); cur.key = key; cur.ww = ww; cur.wh = wh; }
+  const W = cur.bmp.width, H = cur.bmp.height, [ww, wh] = workSize(W, H), key = ww + 'x' + wh + '#' + (cur.it.pv || 0) + '#' + S.pickPad;
+  if (cur.key !== key) { cur.prob = probFor(cur.it, ww, wh, W / ww); cur.key = key; cur.ww = ww; cur.wh = wh; }
   const t = performance.now();
   res = Core.vectorize(cur.prob, ww, wh, opts(W / ww, cur.it));
   if (cur.it.zg) cur.it.zcDirty = true;   // 칠한 색은 전체 오차 대비라 다시 그림
@@ -1307,7 +1435,7 @@ function showStats(n, p, tol, size, ms) {
 function crumb() {   // 가는 윗줄: 파일 이름 · 크기 · 상태 · 브러시 안내
   $('cname').textContent = cur ? cur.it.name : '사진 없음';
   $('cinfo').textContent = cur ? `${cur.bmp.width}×${cur.bmp.height} · ${cur.it.st}` : '';
-  const k = $('ckey'); k.className = tool !== 'view' ? 'key' : ''; k.textContent = tool === '1' ? '브러시 ' + (bmode === '+' ? '+ 점 많이' : '− 점 적게') + ' · Alt·오른쪽 버튼 = 반대 · [ ] 크기' : tool === '0' ? '지우개' : '';
+  const k = $('ckey'); k.className = tool !== 'view' ? 'key' : ''; k.textContent = tool === '1' ? '브러시 ' + (bmode === '+' ? '+ 점 많이' : '− 점 적게') + ' · Alt·오른쪽 버튼 = 반대 · [ ] 크기' : tool === '0' ? '지우개' : tool === 'pick' ? '사람 지정 · 드래그 = 박스 · 클릭 = 포함 · Alt·오른쪽 클릭 = 제외' : tool === 'es' ? '빼기 · [ ] 크기' : tool === 'ea' ? '더하기(원래 결과 되살림) · [ ] 크기' : '';
   if ($('nmEx')) nameEx();
 }
 /* ================= 확대·축소 (보기 전용 · 100% = 화면 맞춤) ================= */
@@ -1333,7 +1461,7 @@ function draw() {
   if (!cur) return;
   const W = cur.bmp.width, H = cur.bmp.height, s0 = Math.min((Wc - 56) / W, (Hc - 56) / H), s = s0 * zm.z;
   zm.clamp(W * s, H * s, Wc, Hc); const ox = (Wc - W * s) / 2 + zm.x, oy = (Hc - H * s) / 2 + zm.y;
-  cur.vw = { ox, oy, s }; window.__vw = cur.vw;   // 테스트용
+  cur.vw = { ox, oy, s }; window.__vw = cur.vw; window.__cur = () => cur; window.__keepAt = keepAt;   // 테스트용
   g.save(); g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 26; g.shadowOffsetY = 8; g.fillStyle = '#fff'; g.fillRect(ox, oy, W * s, H * s); g.restore();   // 작업대 위 종이
   const paperBg = def => {   // 사진 영역 배경: 오른쪽 아래 배경색 (기본 = 보기마다 다름)
     const v = bgVal === 'auto' ? def : bgVal;
@@ -1353,7 +1481,7 @@ function draw() {
     g.save(); g.clip(res.path, 'evenodd'); g.drawImage(cur.bmp, 0, 0); g.restore();
     g.lineWidth = S.lineW / s; g.strokeStyle = S.lineColor; g.lineJoin = 'round'; g.stroke(res.path);
     if (res.cutPath) { g.setLineDash([6 / s, 4 / s]); g.strokeStyle = S.cutColor; g.stroke(res.cutPath); g.setLineDash([]); }
-    if (tool !== 'view') drawZones(g);
+    if (tool === '1' || tool === '0') drawZones(g); drawPick(g);
     if (S.showPts) {   // 고정점: 흰 사각 + 선 색 테두리
       const a = res.anchors, q = 3.5 / s; g.fillStyle = '#fff'; g.strokeStyle = S.lineColor; g.lineWidth = 1 / s;
       for (let i = 0; i < a.length; i += 2) { g.fillRect(a[i] - q, a[i + 1] - q, 2 * q, 2 * q); g.strokeRect(a[i] - q, a[i + 1] - q, 2 * q, 2 * q); }
@@ -1367,7 +1495,7 @@ function draw() {
     paperBg(inv ? '#ffffff' : '#000000');
     g.save(); g.translate(ox, oy); g.scale(s, s); g.fillStyle = inv ? '#000' : '#fff'; g.fill(res.path, 'evenodd');
     if (res.cutPath) { g.setLineDash([6 / s, 4 / s]); g.strokeStyle = S.cutColor; g.lineWidth = 1.5 / s; g.stroke(res.cutPath); }
-    if (tool !== 'view') drawZones(g);
+    if (tool === '1' || tool === '0') drawZones(g); drawPick(g);
     g.restore(); drawCursor(g); return;
   }
   if (!cur.alpha) cur.alpha = alphaOf(cur.prob, res.mbin || res.bin, cur.ww, cur.wh, W / cur.ww);
@@ -1446,6 +1574,10 @@ $('tools').onclick = e => {
     if (!cur || !cur.it.zg || !cur.it.zg.show.some(v => v)) return flash('표시된 영역 없음');
     pushHist(brushSnap(cur.it)); cur.it.zg.show.fill(0); cur.it.zcDirty = true; draw(); flash('영역 표시만 지움 · 브러시 결과는 유지'); return;
   }
+  if (b.id === 'pclear') {
+    const it = cur && cur.it; if (!it || (!it.pick && !(it.ed && it.ed.v.some(v => v)))) return flash('지정한 것 없음');
+    pushHist(pickSnap(it)); it.pick = null; it.ed = null; it.pv = (it.pv || 0) + 1; update(); flash('사람 지정·빼기·더하기 해제 · Ctrl+Z로 복구'); return;
+  }
   if (b.dataset.m) { bmode = b.dataset.m; setTool('1'); return; }
   setTool(b.dataset.t);
 };
@@ -1470,7 +1602,7 @@ $('cv').addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault
 $('cv').addEventListener('dblclick', () => { if (tool === 'view') zoomFit(); });   // 브러시 중엔 두 번 칠해지므로 보기 도구에서만
 $('zoom').onclick = e => { const b = e.target.closest('button'); if (!b) return; const z = b.dataset.z; z === 'fit' ? zoomFit() : zoomTo(zm.z * (z === '+' ? 1.25 : 0.8)); };
 $('cv').addEventListener('pointerdown', e => {
-  if (tool === 'view' || !cur || !cur.it.mask || !cur.vw) return;
+  if ((tool !== '1' && tool !== '0') || !cur || !cur.it.mask || !cur.vw) return;
   $('cv').setPointerCapture(e.pointerId); commitHist();
   const zg = ensureZg(cur.it, cur.bmp.width, cur.bmp.height); painting = brushSnap(cur.it); touched = new Uint8Array(zg.gw * zg.gh);
   strokeMode = (e.altKey || e.button === 2) ? (bmode === '+' ? '-' : '+') : bmode;
@@ -1490,11 +1622,54 @@ const endPaint = () => {
 };
 $('cv').addEventListener('pointerup', endPaint); $('cv').addEventListener('pointercancel', endPaint);
 
-function drawCursor(g) {   // 브러시 원 + 방향(+/−)
+function drawCursor(g) {   // 브러시 원 + 방향(+/−) · 사람 지정 = 끌고 있는 박스
   if (tool === 'view' || !mouse) return;
+  if (tool === 'pick') { if (pdrag) { g.setLineDash([5, 3]); g.strokeStyle = '#4a8fe0'; g.lineWidth = 1.5; g.strokeRect(pdrag.x, pdrag.y, mouse[0] - pdrag.x, mouse[1] - pdrag.y); g.setLineDash([]); } return; }
   const [mx, my] = mouse; g.beginPath(); g.arc(mx, my, S.bsize / 2, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = '#000'; g.lineWidth = .5; g.stroke();
   if (tool === '1') { const m = painting ? strokeMode : (altDown ? (bmode === '+' ? '-' : '+') : bmode); g.fillStyle = '#fff'; g.font = '700 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m === '+' ? '+' : '−', mx, my); }
 }
+function drawPick(g) {   // 사람 지정 박스·점 + 빼기(빨강)·더하기(초록) 칠한 곳. 이미지 좌표계
+  if (tool !== 'pick' && tool !== 'es' && tool !== 'ea') return;
+  const it = cur.it, s = cur.vw.s, W = cur.bmp.width, H = cur.bmp.height;
+  if (it.ed && it.ed.v.some(v => v)) {
+    if (!it.edc || it.edDirty) {
+      const ed = it.ed, c = new OffscreenCanvas(ed.gw, ed.gh), cg = c.getContext('2d'), id = cg.createImageData(ed.gw, ed.gh);
+      for (let i = 0; i < ed.v.length; i++) if (ed.v[i]) id.data.set(ed.v[i] < 0 ? [229, 72, 77, 120] : [70, 200, 120, 120], i * 4);
+      cg.putImageData(id, 0, 0); it.edc = c; it.edDirty = false;
+    }
+    g.save(); g.imageSmoothingEnabled = false; g.drawImage(it.edc, 0, 0, W, H); g.restore();
+  }
+  const p = it.pick; if (!p) return;
+  if (p.box) { g.setLineDash([6 / s, 4 / s]); g.strokeStyle = '#4a8fe0'; g.lineWidth = 2 / s; g.strokeRect(p.box[0], p.box[1], p.box[2] - p.box[0], p.box[3] - p.box[1]); g.setLineDash([]); }
+  for (const q of p.pts) { g.beginPath(); g.arc(q[0], q[1], 6 / s, 0, 7); g.fillStyle = q[2] ? '#2ecc71' : '#e5484d'; g.fill(); g.lineWidth = 1.5 / s; g.strokeStyle = '#fff'; g.stroke(); }
+}
+let pdrag = null, edStroke = null;
+function edPaint(x, y) {   // 빼기(−1)·더하기(+1) 칠하기, 긴 변 1024 격자
+  const it = cur.it, W = cur.bmp.width, ed = ensureEd(it, W, cur.bmp.height), v = cur.vw, k = ed.gw / W;
+  const gx = (x - v.ox) / v.s * k, gy = (y - v.oy) / v.s * k, r = S.bsize / 2 / v.s * k, val = tool === 'ea' ? 1 : -1;
+  for (let yy = Math.max(0, Math.floor(gy - r)); yy <= Math.min(ed.gh - 1, Math.ceil(gy + r)); yy++)
+    for (let xx = Math.max(0, Math.floor(gx - r)); xx <= Math.min(ed.gw - 1, Math.ceil(gx + r)); xx++)
+      if ((xx + .5 - gx) ** 2 + (yy + .5 - gy) ** 2 <= r * r) ed.v[yy * ed.gw + xx] = val;
+  it.edDirty = true;
+}
+$('cv').addEventListener('pointerdown', e => {
+  if ((tool !== 'pick' && tool !== 'es' && tool !== 'ea') || !cur || !cur.it.mask || !cur.vw || e.button === 1) return;
+  $('cv').setPointerCapture(e.pointerId); commitHist(); mouse = cvPos(e);
+  if (tool === 'pick') { pdrag = { x: mouse[0], y: mouse[1], neg: e.altKey || e.button === 2 }; draw(); return; }
+  edStroke = pickSnap(cur.it); edPaint(...mouse); draw();
+});
+$('cv').addEventListener('pointermove', e => { if (edStroke) { edPaint(...cvPos(e)); draw(); } });
+const endPick = async e => {
+  if (edStroke) { pushHist(edStroke); edStroke = null; cur.it.pv = (cur.it.pv || 0) + 1; update(); return; }
+  if (!pdrag || !cur) { pdrag = null; return; }
+  const d = pdrag, it = cur.it, W = cur.bmp.width, H = cur.bmp.height, v = cur.vw, [mx, my] = cvPos(e); pdrag = null;
+  const toI = (x, y) => [Math.max(0, Math.min(W, (x - v.ox) / v.s)), Math.max(0, Math.min(H, (y - v.oy) / v.s))];
+  const before = pickSnap(it); if (!it.pick) it.pick = { box: null, pts: [] };
+  if (Math.hypot(mx - d.x, my - d.y) > 6) { const a = toI(d.x, d.y), b = toI(mx, my); it.pick.box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; it.pick.pts = []; }
+  else { const a = toI(mx, my); it.pick.pts.push([a[0], a[1], d.neg ? 0 : 1]); }
+  pushHist(before); draw(); busy('사람 찾는 중…'); await samApply(it);
+};
+$('cv').addEventListener('pointerup', endPick); $('cv').addEventListener('pointercancel', endPick);
 /* ================= 작업대 배경 (보기 전용 · 프리셋과 별개) ================= */
 const BGS = [['auto', '기본 (벡터 = 사진 어둡게 · 마스크 = 검정 · 비트맵 = 체크무늬)', 'linear-gradient(135deg,#000 50%,#dcdcdc 50%)'], ['#ffffff', '흰색'], ['#808080', '회색'], ['#000000', '검정'], ['#00b140', '크로마 초록'],
   ['check', '체크무늬', 'repeating-conic-gradient(#d8d8d8 0 25%,#fff 0 50%) 0 0/8px 8px']];
@@ -1559,10 +1734,13 @@ async function saveFiles(list, dir) {   // list = 사진 목록. dir 있으면 �
   } catch (e) { busy(''); popup('저장하지 못했습니다.\n' + (e.message || e), [['ok', '확인']]); }
 }
 const toDir = () => S.saveTo === 'dir' || S.saveTo === 'ask';   // 폴더에 씀 (ask = 매번 고름)
-async function saveOne() {
-  if (!cur || !cur.it.mask) return;
+async function saveOne() {   // 선택한 사진(여러 장이면 모두). 처리 안 된 사진은 먼저 처리
+  const list = selList(); if (!list.length) return;
   const dir = toDir() ? await ensureDir(S.saveTo === 'ask') : null; if (toDir() && !dir) return;
-  await saveFiles([cur.it], dir);
+  const todo = list.filter(it => !it.mask);
+  if (todo.length) { try { await ensureModel(); } catch (e) { popup(e.message, [['ok', '확인']]); return; }
+    for (let k = 0; k < todo.length; k++) { busy(`처리 중 ${k + 1} / ${todo.length}`); try { await process(items.indexOf(todo[k])); } catch (e) {} } busy(''); }
+  const done = list.filter(it => it.mask); if (done.length) await saveFiles(done, dir);
 }
 async function saveAll() {
   const done = items.filter(i => i.mask); if (!done.length) return;
@@ -1606,10 +1784,21 @@ async function dropFiles(dt) {
   busy(''); addFiles(img);
   flash(`사진 ${img.length}장 추가` + (skip ? ` · ${skip}개 건너뜀` : ''));
 }
-$('list').onclick = e => { $('ctx').style.display = 'none'; const el = e.target.closest('.it'); if (el) select(+el.dataset.i); };
+$('list').onclick = e => {
+  $('ctx').style.display = 'none'; const el = e.target.closest('.it'); if (!el) return; const i = +el.dataset.i, it = items[i];
+  if (e.shiftKey && anchor >= 0 && anchor < items.length) {   // 범위
+    const [a, b] = anchor < i ? [anchor, i] : [i, anchor]; selSet = new Set(items.slice(a, b + 1)); select(i, true);
+  } else if (e.ctrlKey || e.metaKey) {   // 하나씩 넣고 빼기
+    if (!selSet.size && cur) selSet.add(cur.it);
+    anchor = i;
+    if (selSet.has(it) && selSet.size > 1) { selSet.delete(it); if (it === items[sel]) { const n = items.findIndex(x => selSet.has(x)); select(n, true); } else drawList(); }
+    else { selSet.add(it); select(i, true); }
+  } else select(i);
+};
 $('list').oncontextmenu = e => {   // 오른쪽 버튼 메뉴
   const el = e.target.closest('.it'); if (!el) return; e.preventDefault();
-  if (+el.dataset.i !== sel) select(+el.dataset.i);
+  if (!selSet.has(items[+el.dataset.i])) select(+el.dataset.i);   // 고른 사진 위에서 누르면 여러 장 그대로
+  const n = items.filter(it => selSet.has(it)).length; $('ctx').querySelector('[data-a=del]').firstChild.textContent = n > 1 ? `목록에서 삭제 (${n}장)` : '목록에서 삭제';
   const m = $('ctx'); m.style.left = e.clientX + 'px'; m.style.top = e.clientY + 'px'; m.style.display = 'block';
 };
 $('ctx').onclick = e => { const b = e.target.closest('button'); $('ctx').style.display = 'none'; if (b && b.dataset.a === 'del') deleteSel(); };
@@ -1617,7 +1806,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#ctx')) $
 $('runAll').onclick = runAll;
 $('clear').onclick = async () => {
   if (await popup('목록을 비울까요?', [['cancel', '취소'], ['ok', '비우기', 'red']]) !== 'ok') return;
-  items.length = 0; sel = -1; if (cur) cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–');
+  items.length = 0; sel = -1; selSet = new Set(); if (cur) cur.bmp.close(); cur = null; res = null; showStats('–', '–', '–', '–', '–');
   $('sOne').disabled = true; drawList(); draw(); crumb();
 };
 $('sOne').onclick = saveOne; $('sAll').onclick = saveAll;
@@ -1634,6 +1823,7 @@ document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); return; }
+    if (k === 'a' && items.length && !e.target.matches('input,select,textarea')) { e.preventDefault(); selSet = new Set(items); drawList(); flash(`${items.length}장 선택`); return; }
   }
   if (e.target.matches('input[type=text]')) return;
   if (e.key === 'Delete' && !e.target.matches('select,input')) { e.preventDefault(); deleteSel(); return; }
@@ -1645,7 +1835,7 @@ document.addEventListener('keydown', e => {
   }
   const v = { 1: 'line', 2: 'vmask', 3: 'cut', 4: 'mask' }[e.key]; if (v) setView(v);
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-    const tk = { v: 'view', b: '1', e: '0' }[e.key.toLowerCase()]; if (tk) setTool(tk);
+    const tk = { v: 'view', b: '1', e: '0', p: 'pick' }[e.key.toLowerCase()]; if (tk) setTool(tk);
     if (e.key === '[' || e.key === ']') { snap(); S.bsize = Math.max(5, Math.min(300, S.bsize + (e.key === ']' ? 10 : -10))); syncUI(); changed('bsize'); }
   }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length && !e.target.matches('select,input')) { e.preventDefault(); select(Math.max(0, Math.min(items.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))); }

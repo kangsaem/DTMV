@@ -8,6 +8,8 @@ AI(인물 마스크)는 이 프로그램이 ONNX Runtime 으로 계산한다. GP
   /vendor/...     화면이 쓰는 라이브러리 (인터넷 없이)
   /api/info       엔진 상태 {ready, loading, error, device, model, size}
   /api/infer      POST 사진(PNG, 모델 크기 정사각) → 마스크 uint8 (size×size), 헤더 X-Mask-Size
+  /api/sam/embed  POST 사진(PNG, 긴 변 1024 이하) → 헤더 X-Sam-Id (사람 지정 MobileSAM 인코더, CPU, 최근 8장 기억)
+  /api/sam/mask   POST JSON {id, coords, labels} → 로짓 float32 256×256 (410 = id 잊음 → embed 다시)
 
 모델: 실행 파일 옆 models/ 폴더의 첫 .onnx (없으면 화면에 안내).
 """
@@ -265,6 +267,55 @@ class Engine:
 
 
 ENGINE = Engine()
+
+
+class Sam:
+    """사람 지정(v0.9.7): MobileSAM 인코더·디코더(app/sam/). 작아서 CPU 로 계산(GPU 엔진과 별개)."""
+    MEAN = np.array([123.675, 116.28, 103.53], np.float32)
+    STD = np.array([58.395, 57.12, 57.375], np.float32)
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.enc = self.dec = None
+        self.cache = {}   # id → 임베딩 (최근 8장)
+
+    def load(self):
+        if self.enc is None:
+            import onnxruntime as ort
+            d = RES / "app" / "sam"
+            self.enc = ort.InferenceSession(str(d / "sam_encoder.onnx"), providers=["CPUExecutionProvider"])
+            self.dec = ort.InferenceSession(str(d / "sam_decoder.onnx"), providers=["CPUExecutionProvider"])
+
+    def embed(self, data):
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+        w, h = img.size
+        if max(w, h) > 1024:
+            raise ValueError("사진이 1024px 보다 큽니다.")
+        x = np.zeros((1, 3, 1024, 1024), np.float32)
+        x[0, :, :h, :w] = ((np.asarray(img, np.float32) - self.MEAN) / self.STD).transpose(2, 0, 1)
+        t = time.time()
+        with self.lock:
+            self.load()
+            e = self.enc.run(None, {"image": x})[0]
+            sid = os.urandom(6).hex()
+            self.cache[sid] = e
+            while len(self.cache) > 8:
+                self.cache.pop(next(iter(self.cache)))
+        log(f"사람 지정 준비 {time.time() - t:.2f}초")
+        return sid
+
+    def mask(self, req):
+        e = self.cache.get(req.get("id"))
+        if e is None:
+            return None
+        c = np.array(req["coords"], np.float32).reshape(1, -1, 2)
+        lb = np.array(req["labels"], np.float32).reshape(1, -1)
+        with self.lock:
+            m = self.dec.run(["low_res_masks"], {"image_embeddings": e, "point_coords": c, "point_labels": lb})[0]
+        return np.ascontiguousarray(m.reshape(256, 256), np.float32).tobytes()
+
+
+SAM = Sam()
 TYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascript", ".mjs": "application/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png"}
 
 
@@ -293,7 +344,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, f.read_bytes(), TYPES.get(f.suffix, "application/octet-stream"))
 
     def do_POST(self):
-        if self.path.split("?")[0] != "/api/infer":
+        p = self.path.split("?")[0]
+        if p.startswith("/api/sam/"):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 50_000_000:
+                    raise ValueError("요청 크기가 올바르지 않습니다.")
+                body = self.rfile.read(n)
+                if p == "/api/sam/embed":
+                    return self.send(200, b"{}", "application/json", {"X-Sam-Id": SAM.embed(body)})
+                if p == "/api/sam/mask":
+                    m = SAM.mask(json.loads(body))
+                    if m is None:
+                        return self.send(410, json.dumps({"error": "다시 준비 필요"}).encode(), "application/json")
+                    return self.send(200, m, "application/octet-stream")
+                return self.send(404, b"not found", "text/plain")
+            except Exception as e:
+                log("사람 지정 실패:", errtext(e))
+                return self.send(500, json.dumps({"error": errtext(e)}).encode(), "application/json")
+        if p != "/api/infer":
             return self.send(404, b"not found", "text/plain")
         if not ENGINE.state["ready"]:
             return self.send(503, json.dumps({"error": ENGINE.state["error"] or "엔진 준비 중"}).encode(), "application/json")

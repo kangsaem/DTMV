@@ -17,4 +17,8 @@ assert pc != t and '/vendor/jszip.min.js' in pc
 (R / "pc/app").mkdir(parents=True, exist_ok=True)
 (R / "pc/app/vectorman.html").write_text(pc, encoding="utf-8")
 (R / "pc/app/VERSION").write_text(ver, encoding="utf-8")
-print("built pc/app/vectorman.html")
+import shutil   # 사람 지정 모델(MobileSAM) = PC 판은 서버가 계산 (/api/sam/*)
+(R / "pc/app/sam").mkdir(exist_ok=True)
+for f in ("sam_encoder.onnx", "sam_decoder.onnx", "LICENSE"):
+    shutil.copyfile(R / "assets/sam" / f, R / "pc/app/sam" / f)
+print("built pc/app/vectorman.html (+ sam)")

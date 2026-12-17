@@ -11,6 +11,7 @@ async def main():
     logs = []; pg.on('console', lambda m: logs.append(m.type + ': ' + m.text)); pg.on('pageerror', lambda e: logs.append('PAGEERR ' + str(e)))
     async def route(r):
       u = r.request.url
+      if '/assets/sam/' in u: return await r.fulfill(path=str(T.parent / 'assets/sam' / u.split('/')[-1]), headers={'access-control-allow-origin': '*'})   # 실제 MobileSAM
       if 'huggingface' in u: return await r.fulfill(path=V + 'fake.onnx', headers={'access-control-allow-origin': '*'})
       if 'jszip' in u: return await r.fulfill(path=V + 'jszip.min.js', content_type='application/javascript')
       if 'onnxruntime-web' in u:
@@ -190,6 +191,43 @@ async def main():
     await pg.click('.it.fail'); await pg.wait_for_timeout(600)
     print('18b 선택:', await pg.text_content('#pts'), '| 패스', await pg.text_content('#stPaths'), '|', await pg.evaluate("document.querySelector('.it.sel').className"), await pg.text_content('.it.sel small'))
     await pg.screenshot(path=OUT('11_fail.png'))
+    # 19 v0.9.7 여러 장 선택: Ctrl·Shift·Ctrl+A → [저장 (N)] · Delete 여러 장 → Ctrl+Z
+    await pg.click('.it >> nth=0'); await pg.wait_for_timeout(300)
+    await pg.click('.it >> nth=2', modifiers=['Control']); await pg.wait_for_timeout(300)
+    c1 = await pg.locator('.it.sel').count(); b1 = await pg.text_content('#sOne')
+    await pg.click('.it >> nth=4', modifiers=['Shift']); await pg.wait_for_timeout(300)
+    c2 = await pg.locator('.it.sel').count(); b2 = await pg.text_content('#sOne')
+    await pg.click('.it >> nth=3', modifiers=['Control']); await pg.wait_for_timeout(300); c3 = await pg.locator('.it.sel').count()
+    n0 = await pg.locator('.it').count(); await pg.mouse.click(700, 300); await pg.keyboard.press('Delete'); await pg.wait_for_timeout(400); n1 = await pg.locator('.it').count()
+    await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(600); n2 = await pg.locator('.it').count(); c4 = await pg.locator('.it.sel').count()
+    await pg.mouse.click(700, 300); await pg.keyboard.press('Control+a'); await pg.wait_for_timeout(200); c5 = await pg.locator('.it.sel').count()
+    print('19 multi: ctrl', c1, b1, '| shift', c2, b2, '| ctrl 빼기', c3, '| Del', n0, '→', n1, '→ undo', n2, '선택', c4, '| Ctrl+A', c5)
+    await pg.set_input_files('#fin', []); await pg.click('.it >> nth=1'); await pg.wait_for_timeout(300)
+    await pg.click('#fmt [data-f=fPng]'); await pg.click('.it >> nth=0'); await pg.click('.it >> nth=1', modifiers=['Shift']); await pg.wait_for_timeout(300)
+    async with pg.expect_download() as d: await pg.click('#sOne')
+    dl = await d.value; await dl.save_as(OUT('m.zip')); print('19b 저장 2장:', dl.suggested_filename, sorted(zipfile.ZipFile(OUT('m.zip')).namelist()))
+    await pg.click('#fmt [data-f=fPng]')
+    # 20 v0.9.7 사람 지정(실제 MobileSAM) · 빼기 · 해제
+    await pg.click('.it >> nth=0'); await pg.wait_for_timeout(800); await pg.click('#views [data-v=line]')
+    p0 = await pg.text_content('#pts'); a0 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)")
+    await pg.keyboard.press('p'); bb = await (await pg.query_selector('#cv')).bounding_box()
+    v = await pg.evaluate('[__vw.ox,__vw.oy,__vw.s,__cur().bmp.width,__cur().bmp.height]')
+    X = lambda fx: bb['x'] + v[0] + v[2] * v[3] * fx; Y = lambda fy: bb['y'] + v[1] + v[2] * v[4] * fy
+    await pg.mouse.move(X(.05), Y(.02)); await pg.mouse.down(); await pg.mouse.move(X(.5), Y(.5), steps=5); await pg.mouse.up()
+    await pg.wait_for_function("__cur().it.pick && __cur().it.pick.lo && !document.getElementById('busy').textContent", timeout=120000); await pg.wait_for_timeout(500)
+    a1 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)"); p1 = await pg.text_content('#pts')
+    await pg.screenshot(path=OUT('12_pick.png'))
+    await pg.mouse.click(X(.8), Y(.8), button='right'); await pg.wait_for_function("__cur().it.pick.pts.length==1 && !document.getElementById('busy').textContent", timeout=60000); await pg.wait_for_timeout(300)
+    lab = await pg.evaluate("__cur().it.pick.pts[0][2]")
+    await pg.click('#tools [data-t=es]'); await pg.mouse.move(X(.2), Y(.2)); await pg.mouse.down(); await pg.mouse.move(X(.3), Y(.3), steps=4); await pg.mouse.up(); await pg.wait_for_timeout(500)
+    a2 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)"); await pg.screenshot(path=OUT('13_sub.png'))
+    async with pg.expect_download() as d: await pg.click('#sOne')
+    sv = open(await (await d.value).path(), encoding='utf-8').read()
+    await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(500); a3 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)")
+    await pg.click('#pclear'); await pg.wait_for_timeout(500); a4 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)")
+    await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(500); a5 = await pg.evaluate("__cur().prob.reduce((a,b)=>a+(b>.5),0)")
+    print('20 pick: 면적', a0, '→ 박스', a1, '(점', p0, '→', p1, ') | 오른쪽 클릭 라벨', lab, '| 빼기', a2, '| 저장 svg', len(sv), '| undo', a3, '| 해제', a4, '| undo', a5)
+    await pg.click('#tools [data-t=view]')
     # 새로고침 후 마지막 설정 기억
     await pg.reload(); await pg.wait_for_timeout(500)
     print('8 reload:', await pg.text_content('#presetBtn'), await pg.input_value('#k_cut'))
